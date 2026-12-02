@@ -1,0 +1,2782 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C#-Code-Challenge – Adaptives Quiz-Game (Multiplayer)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #dbe2ea;
+      --text: #1e293b;
+      --muted: #64748b;
+      --accent: #0f172a;
+      --ok-bg: #dcfce7;
+      --ok-border: #16a34a;
+      --err-bg: #fee2e2;
+      --err-border: #dc2626;
+      --warn-bg: #fef3c7;
+      --warn-border: #d97706;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .hud-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-width: 112px;
+      text-align: center;
+    }
+
+    .hud-label {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .hud-value {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .hud-box.timer-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+
+    .hud-box.timer-danger {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+
+    button, .file-label, input[type="password"], input[type="text"], select {
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    button, .file-label {
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:hover, .file-label:hover {
+      background: var(--surface-alt);
+      border-color: #94a3b8;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover {
+      background: #334155;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    input[type="file"] { display: none; }
+
+    .progress-strip {
+      height: 5px;
+      background: #e2e8f0;
+      width: 100%;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #16a34a;
+      transition: width 0.3s ease;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 18px auto;
+      padding: 0 20px 36px;
+      display: grid;
+      grid-template-columns: 370px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .panel-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .level-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 76vh;
+      overflow-y: auto;
+      padding-right: 3px;
+    }
+
+    .level-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 0.8rem;
+    }
+
+    .level-item.locked {
+      opacity: 0.62;
+    }
+
+    .level-item.current {
+      background: #ffffff;
+      border: 2px solid var(--accent);
+      font-weight: 700;
+      opacity: 1;
+    }
+
+    .level-item.done {
+      background: #f0fdf4;
+      border-color: #86efac;
+      opacity: 1;
+    }
+
+    .level-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .level-status-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    .level-item.current .level-status-icon {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .level-item.done .level-status-icon {
+      background: #16a34a;
+      color: #ffffff;
+    }
+
+    .level-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .level-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 0.73rem;
+    }
+
+    .pts-tag {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* Start Screen */
+    .start-hero {
+      text-align: center;
+      padding: 20px 14px;
+    }
+
+    .start-hero h2 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+    }
+
+    .start-hero p {
+      margin: 0 auto 18px;
+      max-width: 640px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      max-width: 720px;
+      margin: 0 auto 20px;
+    }
+
+    @media (max-width: 680px) {
+      .mode-grid { grid-template-columns: 1fr; }
+    }
+
+    .mode-card {
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 12px;
+      background: var(--surface-alt);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .mode-card:hover {
+      border-color: #94a3b8;
+      background: #ffffff;
+    }
+
+    .mode-card.selected {
+      border-color: var(--accent);
+      background: #ffffff;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+
+    .mode-time {
+      font-family: var(--mono);
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .mode-name {
+      font-weight: 700;
+      font-size: 0.92rem;
+      margin: 4px 0 2px;
+    }
+
+    .mode-desc {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .practice-settings {
+      max-width: 760px;
+      margin: 0 auto 18px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      text-align: left;
+    }
+
+    .practice-setting {
+      display: grid;
+      gap: 5px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .practice-setting select,
+    .practice-setting input[type="password"] {
+      width: 100%;
+    }
+
+    .practice-setting.full-width { grid-column: 1 / -1; }
+    .practice-toggle { display: flex; align-items: center; gap: 8px; color: var(--text); }
+    .practice-toggle input { accent-color: var(--accent); }
+    .practice-setting input[type="number"] { width: 100%; }
+
+    @media (max-width: 680px) {
+      .practice-settings { grid-template-columns: 1fr; }
+      .practice-setting.full-width { grid-column: auto; }
+    }
+
+    .context-panel { margin-bottom: 12px; }
+    .context-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .context-tab { padding: 5px 9px; font-size: 0.75rem; }
+    .context-tab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .context-code-view {
+      margin: 0; padding: 10px 12px; max-height: 340px; overflow: auto;
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px;
+      font: 0.82rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .context-prev-part { color: var(--muted); }
+    .context-live-part {
+      color: #1e3a8a; background: #eff6ff; border-left: 3px solid #2563eb;
+      padding: 2px 6px; border-radius: 0 4px 4px 0; font-weight: 600;
+      -webkit-box-decoration-break: clone; box-decoration-break: clone;
+    }
+
+    .block-pool { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+    .block-token { font-family: var(--mono); font-size: 0.74rem; padding: 4px 7px; }
+    .block-token.selected { background: var(--accent); color: #fff; }
+    .block-matrix-wrap { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 7px; background: var(--surface-alt); }
+    .block-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
+    .block-cell { min-height: 30px; padding: 3px; font: 0.7rem var(--mono); overflow: hidden; text-overflow: ellipsis; }
+    .block-cell.filled { background: #e0e7ff; }
+    .block-cell.newline { background: #fef3c7; }
+    .mode-note { margin: 6px 0 0; font-size: 0.76rem; color: var(--muted); }
+    .practice-settings > .mode-note { grid-column: 1 / -1; }
+    .ai-feedback-box { display: none; margin-top: 10px; padding: 10px 12px; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 8px; color: #1e3a8a; font-size: 0.82rem; white-space: pre-wrap; }
+    .learning-pause-panel { display: none; margin-top: 12px; padding: 12px; background: #fffbeb; border: 1px solid #f59e0b; border-radius: 8px; }
+    .learning-pause-panel h3 { margin: 0 0 8px; color: #92400e; font-size: 0.92rem; }
+    .learning-pause-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.76rem; }
+    .learning-pause-table th, .learning-pause-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #fef3c7; overflow-wrap: anywhere; }
+    .learning-pause-table th { background: #fef3c7; color: #78350f; font-size: 0.68rem; text-transform: uppercase; }
+    .learning-pause-table tr:last-child td { border-bottom: 0; }
+    .learning-pause-table .expected { color: #166534; }
+    .learning-pause-table .actual { color: #991b1b; }
+
+    .start-btn-big {
+      padding: 12px 28px;
+      font-size: 1rem;
+      border-radius: 9px;
+    }
+
+    /* Active Question Card */
+    .q-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .q-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border: 1px solid rgba(15, 23, 42, 0.15);
+    }
+
+    .badge-dark {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .badge-pts {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #f59e0b;
+      font-family: var(--mono);
+    }
+
+    .q-step-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .step-dot {
+      width: 24px;
+      height: 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+
+    .step-dot.done { background: #16a34a; }
+    .step-dot.active { background: var(--accent); }
+
+    .q-instruction {
+      font-size: 1rem;
+      font-weight: 500;
+      margin-bottom: 12px;
+      line-height: 1.55;
+    }
+
+    .q-instruction code {
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      background: #e2e8f0;
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    .context-box {
+      background: #f1f5f9;
+      border-left: 3px solid #64748b;
+      padding: 8px 12px;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.82rem;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+
+    .context-box code {
+      font-family: var(--mono);
+      background: #e2e8f0;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .code-editor {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 0.94rem;
+      line-height: 1.55;
+      padding: 12px 14px;
+      border: 2px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--text);
+      resize: vertical;
+      tab-size: 4;
+    }
+
+    .code-editor:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .code-editor.state-ok {
+      border-color: var(--ok-border);
+      background: #f0fdf4;
+    }
+
+    .code-editor.state-err {
+      border-color: var(--err-border);
+      background: #fef2f2;
+    }
+
+    .q-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .feedback-banner {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: none;
+    }
+
+    .feedback-banner.ok {
+      display: block;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: #166534;
+    }
+
+    .feedback-banner.err {
+      display: block;
+      background: var(--err-bg);
+      border: 1px solid var(--err-border);
+      color: #991b1b;
+    }
+
+    .hint-box {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 7px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: #92400e;
+      font-size: 0.83rem;
+      display: none;
+    }
+
+    /* End Summary */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    @media (max-width: 720px) {
+      .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: var(--mono);
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .stat-lbl {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .paste-area {
+      width: 100%;
+      min-height: 180px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      margin-top: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 440px;
+      width: 100%;
+      padding: 18px;
+    }
+
+    .modal-error {
+      color: #dc2626;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-top: 6px;
+    }
+
+    .mp-hud-box {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+    }
+
+    .mp-hud-box .hud-value {
+      color: #3730a3;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>C#-Code-Challenge: Strukturiertes Programmieren</h1>
+      <p>Multiplayer-Quiz – wer zuerst alle Aufgaben löst oder mehr Punkte hat, gewinnt</p>
+    </div>
+
+    <div class="hud-bar">
+      <div id="timerBox" class="hud-box">
+        <span class="hud-label">Restzeit</span>
+        <span id="timerDisplay" class="hud-value">10:00</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">Punkte</span>
+        <span id="scoreDisplay" class="hud-value">0</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">Fortschritt</span>
+        <span id="progressDisplay" class="hud-value">0 / 30</span>
+      </div>
+      <label class="file-label" for="singleQuizUploadInput" title="JSON-Katalog für unabhängige Einzel-Challenges laden">Einzel-JSON</label>
+      <input id="singleQuizUploadInput" type="file" accept=".json,application/json" />
+      <label class="file-label" for="totalQuizUploadInput" title="JSON-Katalog für die fortlaufende Gesamt-Challenge laden">Gesamt-JSON</label>
+      <input id="totalQuizUploadInput" type="file" accept=".json,application/json" />
+      <button id="openAssessmentBtn" type="button">Bewertungsmodus</button>
+      <button id="toggleJsonBtn" type="button">JSON-Vorlage</button>
+    </div>
+  </header>
+
+  <div class="progress-strip">
+    <div id="globalProgressFill" class="progress-fill"></div>
+  </div>
+
+  <main class="container">
+    <aside class="panel">
+      <h2 class="panel-title">
+        <span>Aufgabentypen (Leicht → Schwer)</span>
+        <span id="stageCountLabel">10 Stufen</span>
+      </h2>
+      <div id="levelList" class="level-list"></div>
+    </aside>
+
+    <section class="workspace">
+      <div id="jsonDrawer" class="panel" style="display: none;">
+        <h2 class="panel-title">Eigene Quiz-Aufgaben per JSON laden oder exportieren</h2>
+        <p style="margin: 0 0 6px; font-size: 0.82rem; color: var(--muted);">
+          Passe Stufen, Punkte und Aufgaben im JSON-Format an und klicke auf <strong>Übernehmen</strong>.
+        </p>
+        <textarea id="jsonEditor" class="paste-area" spellcheck="false"></textarea>
+        <div id="jsonErrorMsg" class="modal-error"></div>
+        <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px;">
+          <button id="applyJsonBtn" class="primary" type="button">JSON übernehmen</button>
+          <button id="downloadJsonBtn" type="button">Vorlage herunterladen (.json)</button>
+        </div>
+      </div>
+
+      <!-- 1. LOBBY / START-SCREEN -->
+      <div id="startScreen" class="panel start-hero">
+        <h2>Bereit für die C#-Code-Challenge?</h2>
+        <p>
+          Du durchläufst <strong>10 Schwierigkeitsstufen</strong> von leicht nach schwer.
+          <strong>Spielt zu zweit:</strong> Einer erstellt einen Raum, der andere tritt mit dem Code bei.
+          Wer zuerst alle Aufgaben löst (oder bei Zeitablauf mehr Punkte hat), gewinnt.
+        </p>
+
+        <!-- Solo-Training -->
+        <div style="margin-bottom: 18px;">
+          <button id="soloModeBtn" type="button" style="margin-right: 8px;">🎯 Solo-Training</button>
+          <span style="font-size: 0.8rem; color: var(--muted);">(ohne Gegner, nur zum Üben)</span>
+          <div class="practice-settings" style="margin-top:12px; margin-bottom:0; grid-template-columns:repeat(2,minmax(0,1fr));">
+            <label class="practice-setting">Challenge-Art
+              <select id="soloChallengeModeSelect">
+                <option value="single">Einzel-Challenges (unabhängig)</option>
+                <option value="total">Gesamt-Challenge (fortlaufender Code)</option>
+              </select>
+            </label>
+            <label class="practice-setting">Eingabemodus
+              <select id="soloInputModeSelect">
+                <option value="text">Direkteingabe</option>
+                <option value="blocks">Bausteine</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
+
+        <!-- Multiplayer -->
+        <h3 style="margin: 0 0 12px; font-size: 1.05rem;">👥 Multiplayer (2 Spieler)</h3>
+
+        <!-- Raum erstellen -->
+        <div id="createRoomSection">
+          <div class="mode-grid" id="modeGrid" style="margin-bottom: 14px;">
+            <div class="mode-card" data-minutes="15">
+              <div class="mode-time">15:00 Min.</div>
+              <div class="mode-name">Einsteiger</div>
+              <div class="mode-desc">Entspanntes Tempo</div>
+            </div>
+            <div class="mode-card selected" data-minutes="10">
+              <div class="mode-time">10:00 Min.</div>
+              <div class="mode-name">Standard</div>
+              <div class="mode-desc">Ausgewogen</div>
+            </div>
+            <div class="mode-card" data-minutes="5">
+              <div class="mode-time">05:00 Min.</div>
+              <div class="mode-name">Profi</div>
+              <div class="mode-desc">Speedrun</div>
+            </div>
+          </div>
+          <div class="practice-settings" id="practiceSettings">
+            <label class="practice-setting">Challenge-Art
+              <select id="challengeModeSelect">
+                <option value="single">Einzel-Challenges (unabhängig)</option>
+                <option value="total">Gesamt-Challenge (fortlaufender Code)</option>
+              </select>
+            </label>
+            <label class="practice-setting">Eingabemodus
+              <select id="inputModeSelect">
+                <option value="text">Direkteingabe</option>
+                <option value="blocks">Bausteine</option>
+              </select>
+            </label>
+            <label class="practice-setting">Kontext-Modus
+              <select id="contextModeSelect">
+                <option value="solution">Mit Musterlösung</option>
+                <option value="own">Eigener Kontext</option>
+                <option value="none">Ohne Kontext</option>
+              </select>
+            </label>
+            <label class="practice-toggle full-width"><input id="timerEnabledCheckbox" type="checkbox" checked /> Timer aktivieren</label>
+            <label class="practice-setting">Zeitlimit in Minuten (1–60)
+              <input id="timerMinutesInput" type="number" min="1" max="60" value="10" />
+            </label>
+            <label class="practice-toggle full-width"><input id="learningPauseToggle" type="checkbox" /> Lernpause: bei KI-Bewertung erst ab 50 % weiter</label>
+            <p class="mode-note full-width">Im Multiplayer übernimmt der Gast Challenge-Art, Bewertungs-, Eingabe-, Kontext- und Timereinstellungen des Raum-Erstellers. Bei eigenen Katalogen müssen beide Geräte dieselbe JSON-Datei für den gewählten Modus laden. Für KI braucht jeder einen eigenen Schlüssel für den gewählten Anbieter.</p>
+          </div>
+          <button id="createRoomBtn" class="primary start-btn-big" type="button">
+            🎮 Raum erstellen
+          </button>
+        </div>
+
+        <!-- Raum beitreten -->
+        <div id="joinRoomSection" style="margin-top: 20px;">
+          <p style="margin: 0 0 8px; font-weight: 600;">Oder einem Raum beitreten:</p>
+          <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+            <input id="roomCodeInput" type="text" placeholder="Raum-Code (z. B. ABCD)"
+                   maxlength="4" style="width: 160px; text-transform: uppercase; font-family: var(--mono); font-size: 1rem; text-align: center;" />
+            <button id="joinRoomBtn" class="primary" type="button">Beitreten →</button>
+          </div>
+        </div>
+
+        <!-- Raum-Code-Anzeige (Host) -->
+        <div id="roomCodeDisplay" style="display: none; margin-top: 16px; padding: 14px; background: var(--ok-bg); border: 2px solid var(--ok-border); border-radius: 10px;">
+          <p style="margin: 0 0 4px; font-size: 0.85rem; font-weight: 600; color: #166534;">Dein Raum-Code:</p>
+          <div id="roomCodeText" style="font-family: var(--mono); font-size: 2.2rem; font-weight: 800; letter-spacing: 0.1em; color: #166534;"></div>
+          <p style="margin: 6px 0 0; font-size: 0.78rem; color: #166534;">Teile diesen Code mit deinem Gegner. Das Spiel startet, sobald er beitritt.</p>
+        </div>
+
+        <!-- Status / Fehler -->
+        <div id="lobbyStatus" style="margin-top: 12px; font-size: 0.85rem; font-weight: 600; color: var(--muted);"></div>
+      </div>
+
+      <!-- 2. AKTIVES QUIZ-PANEL -->
+      <div id="quizScreen" class="panel" style="display: none;">
+        <div class="q-header">
+          <div class="q-badges">
+            <span id="qStageBadge" class="badge badge-dark">Stufe 1 / 10</span>
+            <span id="qTypeBadge" class="badge" style="background:#bfdbfe;">Variablendeklaration</span>
+            <span id="qPointsBadge" class="badge badge-pts">+10 Punkte</span>
+            <span id="qModeBadge" class="badge">Automatische Prüfung</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span id="qSubCounter" style="font-size: 0.8rem; font-weight: 700; color: var(--muted);">Aufgabe 1 von 3</span>
+            <div id="qStepDots" class="q-step-dots"></div>
+          </div>
+        </div>
+
+        <div id="qInstruction" class="q-instruction"></div>
+        <div id="qContextBox" class="context-box" style="display: none;"></div>
+
+        <div id="liveContextPanel" class="panel context-panel" style="display:none;">
+          <h2 class="panel-title"><span id="liveContextTitle">Aktueller Stand</span><button id="toggleContextBtn" type="button">Ausblenden</button></h2>
+          <div id="liveContextContent">
+            <div id="contextFileTabs" class="context-tabs" role="tablist" aria-label="Projektdateien"></div>
+            <pre class="context-code-view"><span id="contextHeaderLine"></span><span id="contextPrevLine" class="context-prev-part"></span><span id="contextLiveLine" class="context-live-part"></span><span id="contextFooterLine"></span></pre>
+          </div>
+        </div>
+
+        <div id="blockInputPanel" class="panel" style="display:none; margin-bottom:12px;">
+          <h2 class="panel-title">Bausteine</h2>
+          <div id="blockPool" class="block-pool"></div>
+          <div class="block-matrix-wrap"><div id="blockMatrix" class="block-matrix"></div></div>
+        </div>
+
+        <div id="directInputPanel"><textarea id="codeInput" class="code-editor" rows="3" spellcheck="false" placeholder="Schreibe hier deinen C#-Code..."></textarea></div>
+
+        <div id="hintBox" class="hint-box"></div>
+        <div id="feedbackBanner" class="feedback-banner"></div>
+        <div id="aiFeedbackBox" class="ai-feedback-box"></div>
+        <div id="learningPausePanel" class="learning-pause-panel">
+          <h3>Lernpause – Fehleranalyse</h3>
+          <p id="learningPauseMessage" class="mode-note"></p>
+          <div style="overflow-x:auto;">
+            <table class="learning-pause-table">
+              <thead id="learningPauseHead"></thead>
+              <tbody id="learningPauseBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="q-actions">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button id="showHintBtn" type="button">💡 Tipp (-3 Pkt.)</button>
+            <button id="resetTaskBtn" type="button">Zurücksetzen</button>
+            <button id="abortQuizBtn" type="button">Quiz vorzeitig beenden</button>
+            <button id="nextTaskBtn" class="primary" type="button" style="display:none;">Weiter zur nächsten Aufgabe →</button>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-size: 0.76rem; color: var(--muted);">Tipp: <code>Strg + Enter</code> zum Prüfen</span>
+            <button id="submitAnswerBtn" class="primary" type="button">Antwort prüfen ✓</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. ENDAUSWERTUNG -->
+      <div id="endScreen" class="panel" style="display: none;">
+        <h2 id="endTitle" style="margin: 0 0 6px;">Challenge abgeschlossen!</h2>
+        <p id="endSubtitle" style="margin: 0; color: var(--muted); font-size: 0.9rem;"></p>
+
+        <div class="summary-grid">
+          <div class="stat-card">
+            <div id="statScore" class="stat-num">0</div>
+            <div class="stat-lbl">Gesamtpunkte</div>
+          </div>
+          <div class="stat-card">
+            <div id="statSolved" class="stat-num">0 / 30</div>
+            <div class="stat-lbl">Gelöste Aufgaben</div>
+          </div>
+          <div class="stat-card">
+            <div id="statTimeUsed" class="stat-num">00:00</div>
+            <div class="stat-lbl">Benötigte Zeit</div>
+          </div>
+          <div class="stat-card">
+            <div id="statAccuracy" class="stat-num">100 %</div>
+            <div class="stat-lbl">Trefferquote</div>
+          </div>
+        </div>
+
+        <div id="endDetailsBox" style="font-size: 0.85rem; margin-bottom: 16px;"></div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <button id="restartBtn" class="primary" type="button">↻ Zurück zur Lobby</button>
+          <button id="verifyTeacherBtn" type="button">Lehrkraft-Prüfcode (SHA-256)</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bewertungsmodus Modal -->
+  <div id="assessmentModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;">Bewertungsmodus</h3>
+      <p style="margin:0 0 10px;font-size:0.84rem;color:var(--muted);">Wähle die automatische oder intelligente Bewertung.</p>
+      <label class="practice-setting">Bewertung
+        <select id="gradingModeSelect">
+          <option value="automatic">Automatische Prüfung</option>
+          <option value="ai">Intelligente Bewertung</option>
+        </select>
+      </label>
+      <div id="aiKeyFields" style="margin-top:10px; display:none;">
+        <label class="practice-setting">KI-Anbieter
+          <select id="apiProviderSelect">
+            <option value="groq">Groq</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </label>
+        <label class="practice-setting" style="margin-top:8px;">Eigener API-Schlüssel (bleibt auf diesem Gerät)
+          <input id="studentApiKeyInput" type="password" autocomplete="off" placeholder="Nur für KI-Bewertung" />
+        </label>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="saveAssessmentBtn" class="primary" type="button">Speichern</button>
+        <button id="closeAssessmentBtn" type="button">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lehrkraft SHA-256 Modal (Standard-Passwort: "2026") -->
+  <div id="teacherModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="teacherModalTitle" style="margin: 0 0 6px;">Lehrkraft-Bestätigung (SHA-256)</h3>
+      <p id="teacherModalDesc" style="margin: 0 0 10px; font-size: 0.84rem; color: var(--muted);">
+        Passwort eingeben, um das Ergebnis offiziell für die Bewertung zu verifizieren:
+      </p>
+      <input id="teacherPwdInput" type="password" placeholder="Passwort..." style="width: 100%;" />
+      <div id="teacherModalMsg" class="modal-error"></div>
+      <div style="display: flex; gap: 8px; margin-top: 10px;">
+        <button id="confirmTeacherBtn" class="primary" type="button">Bestätigen</button>
+        <button id="closeTeacherBtn" type="button">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SHA-256 PASSWORTPRÜFUNG (Standard-Passwort: "2026")
+    // =========================================================================
+    const UNLOCK_CODE_SHA256 = "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab";
+
+    async function sha256Hex(plainText) {
+      const data = new TextEncoder().encode(plainText);
+      const buf = await crypto.subtle.digest("SHA-256", data);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    // =========================================================================
+    // 2. STUFENWEISER AUFGABENKATALOG (10 TYPEN × 3 AUFGABEN = 30 AUFGABEN)
+    // =========================================================================
+    const DEFAULT_QUIZ_DATA = {
+      title: "Strukturiertes Programmieren C#",
+      stages: [
+        {
+          id: 1,
+          name: "Variable erstellen (ohne Wert)",
+          color: "#99f6e4",
+          pointsPerTask: 10,
+          tasks: [
+            {
+              instruction: "Lege eine Variable für Ganzzahlen mit dem Namen <code>punkte</code> an (noch ohne Startwert).",
+              hint: "Du brauchst den passenden Datentyp für Ganzzahlen, den Namen und ein Semikolon.",
+              rows: 1,
+              checks: [{ pattern: "^int\\s+punkte\\s*;$", message: "Prüfe Datentyp, Variablennamen und Semikolon." }]
+            },
+            {
+              instruction: "Lege eine Textvariable mit dem Namen <code>benutzerName</code> an (noch ohne Startwert).",
+              hint: "Welcher Datentyp speichert Zeichenketten in C#?",
+              rows: 1,
+              checks: [{ pattern: "^string\\s+benutzerName\\s*;$", message: "Prüfe Datentyp, Variablennamen und Semikolon." }]
+            },
+            {
+              instruction: "Lege eine Variable für Kommazahlen (doppelte Genauigkeit) mit dem Namen <code>kontostand</code> an.",
+              hint: "Nutze den Standard-Datentyp für Kommazahlen in C#.",
+              rows: 1,
+              checks: [{ pattern: "^double\\s+kontostand\\s*;$", message: "Prüfe den Datentyp für Kommazahlen und den Variablennamen." }]
+            }
+          ]
+        },
+        {
+          id: 2,
+          name: "Variable erstellen & Wert zuweisen",
+          color: "#6ee7b7",
+          pointsPerTask: 15,
+          tasks: [
+            {
+              instruction: "Erstelle eine Textvariable mit dem Namen <code>spielerName</code> und gib ihr direkt den Startwert Peter.",
+              hint: "Textwerte stehen in C# immer in doppelten Anführungszeichen.",
+              rows: 1,
+              checks: [{ pattern: "^string\\s+spielerName\\s*=\\s*\"Peter\"\\s*;$", message: "Prüfe Datentyp, Variablennamen, Zuweisung und Anführungszeichen." }]
+            },
+            {
+              instruction: "Erstelle eine Ganzzahlvariable mit dem Namen <code>leben</code> und gib ihr direkt den Startwert 3.",
+              hint: "Zahlen werden ohne Anführungszeichen zugewiesen.",
+              rows: 1,
+              checks: [{ pattern: "^int\\s+leben\\s*=\\s*3\\s*;$", message: "Prüfe Ganzzahl-Datentyp, Namen und Startwert." }]
+            },
+            {
+              instruction: "Erstelle eine Wahrheitswert-Variable mit dem Namen <code>istAktiv</code> und setze sie direkt auf wahr.",
+              hint: "Verwende den Datentyp für Wahrheitswerte und das passende englische Schlüsselwort.",
+              rows: 1,
+              checks: [{ pattern: "^bool\\s+istAktiv\\s*=\\s*true\\s*;$", message: "Prüfe den Datentyp für Wahrheitswerte und den Wert." }]
+            }
+          ]
+        },
+        {
+          id: 3,
+          name: "Konsolenausgabe",
+          color: "#bae6fd",
+          pointsPerTask: 20,
+          tasks: [
+            {
+              instruction: "Gib auf der Konsole den Text Willkommen im Spiel! aus.",
+              hint: "Nutze den Ausgabebefehl der Konsole mit Zeilenumbruch und denke an die Anführungszeichen.",
+              rows: 1,
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*\"Willkommen im Spiel!\"\\s*\\)\\s*;$", message: "Prüfe den Ausgabebefehl, den genauen Text in Anführungszeichen und das Semikolon." }]
+            },
+            {
+              instruction: "Fordere den Nutzer über die Konsole dazu auf, seinen Namen einzugeben.",
+              hint: "Gib einen passenden Aufforderungssatz auf der Konsole aus.",
+              rows: 1,
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;$", message: "Es wird eine Konsolenausgabe mit einem Aufforderungstext erwartet." }]
+            },
+            {
+              instruction: "Gib den aktuellen Wert der vorhandenen Variable <code>punkte</code> auf der Konsole aus.",
+              hint: "Variablennamen schreibt man beim Ausgeben ohne Anführungszeichen.",
+              rows: 1,
+              context: "Vorhandene Variable: <code>punkte</code> (Datentyp: string oder int).",
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*punkte\\s*\\)\\s*;$", message: "Prüfe, ob die Variable punkte ohne Anführungszeichen ausgegeben wird." }]
+            }
+          ]
+        },
+        {
+          id: 4,
+          name: "Text & Variable zusammensetzen",
+          color: "#fbcfe8",
+          pointsPerTask: 25,
+          tasks: [
+            {
+              instruction: "Begrüße den Nutzer auf der Konsole mit seinem Benutzernamen.",
+              hint: "Verbinde einen Begrüßungstext in Anführungszeichen mit der Variable benutzerName.",
+              rows: 1,
+              context: "Vorhandene Variable: <code>benutzerName</code> (Datentyp: string).",
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*(\"[^\"]*\"\\s*\\+\\s*benutzerName(\\s*\\+\\s*\"[^\"]*\")?|\\$\"[^\"]*\\{benutzerName\\}[^\"]*\")\\s*\\)\\s*;$", message: "Setze einen Begrüßungstext und die Variable benutzerName in der Konsolenausgabe zusammen." }]
+            },
+            {
+              instruction: "Gib auf der Konsole den Text Kontostand: zusammen mit dem aktuellen Wert von <code>kontoStand</code> aus.",
+              hint: "Achte auf ein Leerzeichen nach dem Doppelpunkt, damit Text und Zahl nicht direkt aneinanderkleben.",
+              rows: 1,
+              context: "Vorhandene Variable: <code>kontoStand</code> (Datentyp: int).",
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*(\"Kontostand:\\s*\"\\s*\\+\\s*kontoStand|\\$\"Kontostand:\\s*\\{kontoStand\\}\")\\s*\\)\\s*;$", message: "Gib den Text Kontostand: zusammen mit dem Wert von kontoStand aus." }]
+            },
+            {
+              instruction: "Gib auf der Konsole aus, wie viele Leben der Spieler noch hat (z. B. Du hast noch 3 Leben – aber dynamisch mit der Variable <code>leben</code>).",
+              hint: "Baue die Ausgabe aus Text vor der Variable, der Variable leben selbst und Text dahinter zusammen.",
+              rows: 1,
+              context: "Vorhandene Variable: <code>leben</code> (Datentyp: int).",
+              checks: [{ pattern: "^Console\\.Write(Line)?\\s*\\(\\s*(\"[^\"]+\"\\s*\\+\\s*leben(\\s*\\+\\s*\"[^\"]+\")?|\\$\"[^\"]+\\{leben\\}[^\"]*\")\\s*\\)\\s*;$", message: "Setze einen Satz mit der Variable leben zusammen." }]
+            }
+          ]
+        },
+        {
+          id: 5,
+          name: "Eingabeaufforderung & Einlesen",
+          color: "#f9a8d4",
+          pointsPerTask: 30,
+          tasks: [
+            {
+              instruction: "Fordere den Nutzer dazu auf, seinen Namen einzugeben, und lies direkt darunter seine Eingabe in die vorhandene Variable <code>name</code> ein.",
+              hint: "Erster Schritt: Aufforderung ausgeben. Zweiter Schritt: Eingabe von der Konsole einlesen und zuweisen.",
+              rows: 2,
+              context: "Vorhandene Variable: <code>name</code> (Datentyp: string).",
+              checks: [
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Die Eingabeaufforderung auf der Konsole fehlt noch." },
+                { pattern: "name\\s*=\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*;", message: "Das Einlesen der Konsoleneingabe in name fehlt noch." }
+              ]
+            },
+            {
+              instruction: "Fordere den Nutzer dazu auf, seine Stadt einzugeben, und speichere seine Eingabe direkt darunter in einer neuen Textvariable <code>stadt</code>.",
+              hint: "Erstelle die neue Variable mit dem passenden Datentyp und weise ihr die Konsoleneingabe zu.",
+              rows: 2,
+              checks: [
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Die Aufforderung auf der Konsole fehlt." },
+                { pattern: "string\\s+stadt\\s*=\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*;", message: "Erstelle die Textvariable stadt und weise ihr die Eingabe zu." }
+              ]
+            },
+            {
+              instruction: "Frage den Nutzer, ob er noch eine Karte ziehen möchte, und lies seine Antwort direkt darunter in die vorhandene Variable <code>hit</code> ein.",
+              hint: "Zuerst die Frage auf der Konsole ausgeben, darunter die Eingabe in hit speichern.",
+              rows: 2,
+              context: "Vorhandene Variable: <code>hit</code> (Datentyp: string).",
+              checks: [
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Die Frage auf der Konsole fehlt." },
+                { pattern: "hit\\s*=\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*;", message: "Das Einlesen in die Variable hit fehlt." }
+              ]
+            }
+          ]
+        },
+        {
+          id: 6,
+          name: "Eingabe & Umwandlung (String → Int)",
+          color: "#fda4af",
+          pointsPerTask: 40,
+          tasks: [
+            {
+              instruction: "Lies eine Eingabe von der Konsole ein, wandle sie in eine Ganzzahl um und speichere sie in der vorhandenen Variable <code>alter</code>.",
+              hint: "Da die Konsole immer Text liefert, musst du die Eingabe erst in eine Ganzzahl konvertieren.",
+              rows: 1,
+              context: "Vorhandene Variable: <code>alter</code> (Datentyp: int).",
+              checks: [{ pattern: "^alter\\s*=\\s*(Convert\\.ToInt32|int\\.Parse)\\s*\\(\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*\\)\\s*;$", message: "Wandle die Konsoleneingabe in eine Ganzzahl um und weise sie alter zu." }]
+            },
+            {
+              instruction: "Fordere den Nutzer dazu auf, seinen Wetteinsatz einzugeben, und lies direkt darunter seine Eingabe als Ganzzahl in die vorhandene Variable <code>wettEinsatz</code> ein.",
+              hint: "Zuerst die Aufforderung ausgeben, darunter einlesen und in eine Ganzzahl umwandeln.",
+              rows: 2,
+              context: "Vorhandene Variable: <code>wettEinsatz</code> (Datentyp: int).",
+              checks: [
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Die Aufforderung zur Eingabe des Wetteinsatzes fehlt." },
+                { pattern: "wettEinsatz\\s*=\\s*(Convert\\.ToInt32|int\\.Parse)\\s*\\(\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*\\)\\s*;", message: "Das Einlesen und Umwandeln in eine Ganzzahl für wettEinsatz fehlt." }
+              ]
+            },
+            {
+              instruction: "Erstelle eine neue Ganzzahlvariable <code>anzahl</code> und speichere darin direkt eine eingelesene und umgewandelte Zahl von der Konsole.",
+              hint: "Verbinde Variablenerstellung, Typumwandlung und Konsoleneingabe in einer Zeile.",
+              rows: 1,
+              checks: [{ pattern: "^int\\s+anzahl\\s*=\\s*(Convert\\.ToInt32|int\\.Parse)\\s*\\(\\s*Console\\.ReadLine\\s*\\(\\s*\\)\\s*\\)\\s*;$", message: "Prüfe Variablenerstellung für anzahl und die Ganzzahl-Umwandlung." }]
+            }
+          ]
+        },
+        {
+          id: 7,
+          name: "Rechenoperationen & Zuweisung",
+          color: "#fed7aa",
+          pointsPerTask: 50,
+          tasks: [
+            {
+              instruction: "Berechne die Summe aus <code>preis</code> und <code>versand</code> und speichere das Ergebnis in der vorhandenen Variable <code>gesamt</code>.",
+              hint: "Addiere die beiden Variablen und weise das Ergebnis der Zielvariable zu.",
+              rows: 1,
+              context: "Vorhandene Variablen: <code>preis</code>, <code>versand</code> und <code>gesamt</code> (Datentyp: int).",
+              checks: [{ pattern: "^gesamt\\s*=\\s*preis\\s*\\+\\s*versand\\s*;$", message: "Prüfe die Addition von preis und versand sowie die Zuweisung an gesamt." }]
+            },
+            {
+              instruction: "Erhöhe den aktuellen <code>kontoStand</code> um das Doppelte von <code>wettEinsatz</code>.",
+              hint: "Multipliziere den Einsatz mit 2 und rechne ihn auf den Kontostand drauf.",
+              rows: 1,
+              context: "Vorhandene Variablen: <code>kontoStand</code> und <code>wettEinsatz</code> (Datentyp: int).",
+              checks: [{ pattern: "^kontoStand\\s*(\\+=|=\\s*kontoStand\\s*\\+)\\s*wettEinsatz\\s*\\*\\s*2\\s*;$", message: "Prüfe, ob kontoStand um das Doppelte von wettEinsatz erhöht wird." }]
+            },
+            {
+              instruction: "Ziehe den Wert von <code>wettEinsatz</code> vom aktuellen <code>kontoStand</code> ab und speichere den neuen Stand wieder in <code>kontoStand</code>.",
+              hint: "Du kannst die Kurzschreibweise mit -= oder die ausführliche Zuweisung nutzen.",
+              rows: 1,
+              context: "Vorhandene Variablen: <code>kontoStand</code> und <code>wettEinsatz</code> (Datentyp: int).",
+              checks: [{ pattern: "^kontoStand\\s*(-=|=\\s*kontoStand\\s*-)\\s*wettEinsatz\\s*;$", message: "Prüfe, ob wettEinsatz von kontoStand abgezogen wird." }]
+            }
+          ]
+        },
+        {
+          id: 8,
+          name: "Zufallsgenerator & Zufallszahl",
+          color: "#c4b5fd",
+          pointsPerTask: 60,
+          tasks: [
+            {
+              instruction: "Erstelle einen Zufallsgenerator mit dem Namen <code>kartenDeck</code>.",
+              hint: "Erzeuge eine neue Instanz der Zufallsklasse.",
+              rows: 1,
+              checks: [{ pattern: "^Random\\s+kartenDeck\\s*=\\s*new\\s+Random\\s*\\(\\s*\\)\\s*;$", message: "Prüfe die Erstellung des Zufallsgenerators kartenDeck." }]
+            },
+            {
+              instruction: "Erzeuge über <code>wuerfel</code> eine zufällige Zahl von 1 bis einschließlich 6 und speichere sie in <code>augensumme</code>.",
+              hint: "Denke daran, dass die obere Grenze beim Zahlenbereich exklusiv ist (eins höher angeben!).",
+              rows: 1,
+              context: "Vorhandene Variablen: <code>wuerfel</code> (Zufallsgenerator) und <code>augensumme</code> (int).",
+              checks: [{ pattern: "^augensumme\\s*=\\s*wuerfel\\.Next\\s*\\(\\s*1\\s*,\\s*7\\s*\\)\\s*;$", message: "Prüfe den Zahlenbereich (1 bis einschließlich 6) und die Zuweisung an augensumme." }]
+            },
+            {
+              instruction: "Ziehe über <code>kartenDeck</code> zwei zufällige Kartenwerte (jeweils von 1 bis einschließlich 10), addiere beide und weise das Ergebnis <code>spielerHand</code> zu.",
+              hint: "Rufe die Zufallszahlen-Methode zweimal auf, addiere beide Ergebnisse und weise sie zu.",
+              rows: 1,
+              context: "Vorhandene Variablen: <code>kartenDeck</code> (Zufallsgenerator) und <code>spielerHand</code> (int).",
+              checks: [{ pattern: "^spielerHand\\s*=\\s*kartenDeck\\.Next\\s*\\(\\s*1\\s*,\\s*11\\s*\\)\\s*\\+\\s*kartenDeck\\.Next\\s*\\(\\s*1\\s*,\\s*11\\s*\\)\\s*;$", message: "Prüfe, ob zwei Zufallszahlen von 1 bis einschließlich 10 addiert und spielerHand zugewiesen werden." }]
+            }
+          ]
+        },
+        {
+          id: 9,
+          name: "Verzweigungen (wenn / sonst)",
+          color: "#a5f3fc",
+          pointsPerTask: 75,
+          tasks: [
+            {
+              instruction: "Wenn <code>punkte</code> mindestens 50 beträgt, gib eine Gewinnmeldung auf der Konsole aus.",
+              hint: "Formuliere eine Wenn-Abfrage mit dem Vergleichsoperator für größer-gleich und einer Konsolenausgabe im Block.",
+              rows: 4,
+              context: "Vorhandene Variable: <code>punkte</code> (Datentyp: int).",
+              checks: [
+                { pattern: "if\\s*\\(\\s*punkte\\s*>=\\s*50\\s*\\)", message: "Prüfe die Bedingung für mindestens 50 Punkte." },
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Im Block fehlt die Konsolenausgabe." }
+              ]
+            },
+            {
+              instruction: "Wenn <code>alter</code> mindestens 18 ist, gib eine Freigabe-Meldung aus, ansonsten gib eine Ablehnungs-Meldung aus.",
+              hint: "Du brauchst einen Wenn-Zweig und einen Sonst-Zweig mit jeweils einer eigenen Konsolenausgabe.",
+              rows: 7,
+              context: "Vorhandene Variable: <code>alter</code> (Datentyp: int).",
+              checks: [
+                { pattern: "if\\s*\\(\\s*alter\\s*>=\\s*18\\s*\\)", message: "Prüfe die Bedingung für mindestens 18." },
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Es fehlt eine Konsolenausgabe." },
+                { pattern: "else\\s*\\{", message: "Der Sonst-Zweig fehlt." }
+              ]
+            },
+            {
+              instruction: "Wenn <code>spielerHand</code> größer als 21 ist, gib eine Verlustmeldung aus; ansonsten, wenn <code>spielerHand</code> genau 21 ist, gib eine Treffermeldung aus.",
+              hint: "Nutze eine Wenn-Abfrage gefolgt von einer Sonst-Wenn-Abfrage.",
+              rows: 7,
+              context: "Vorhandene Variable: <code>spielerHand</code> (Datentyp: int).",
+              checks: [
+                { pattern: "if\\s*\\(\\s*spielerHand\\s*>\\s*21\\s*\\)", message: "Prüfe die Bedingung für Werte über 21." },
+                { pattern: "else\\s+if\\s*\\(\\s*spielerHand\\s*==\\s*21\\s*\\)", message: "Prüfe die Sonst-Wenn-Bedingung für genau 21." },
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*\"[^\"]+\"\\s*\\)\\s*;", message: "Achte auf die Konsolenausgaben in den Zweigen." }
+              ]
+            }
+          ]
+        },
+        {
+          id: 10,
+          name: "Schleifen & Logik-Operatoren",
+          color: "#ddd6fe",
+          pointsPerTask: 100,
+          tasks: [
+            {
+              instruction: "Solange <code>dealerHand</code> kleiner als 17 ist, ziehe eine weitere Zufallskarte (1 bis einschließlich 10) über <code>kartenDeck</code> und addiere sie auf <code>dealerHand</code>.",
+              hint: "Wiederhole den Kartenzug solange die Bedingung erfüllt ist.",
+              rows: 4,
+              context: "Vorhandene Variablen: <code>dealerHand</code> (int) und <code>kartenDeck</code> (Zufallsgenerator).",
+              checks: [
+                { pattern: "while\\s*\\(\\s*dealerHand\\s*<\\s*17\\s*\\)", message: "Prüfe den Schleifenkopf (solange dealerHand kleiner als 17)." },
+                { pattern: "dealerHand\\s*(\\+=|=\\s*dealerHand\\s*\\+)\\s*kartenDeck\\.Next\\s*\\(\\s*1\\s*,\\s*11\\s*\\)\\s*;", message: "Prüfe, ob eine Zufallskarte (1 bis 10) auf dealerHand addiert wird." }
+              ]
+            },
+            {
+              instruction: "Solange in <code>hit</code> das Wort hit steht UND <code>spielerHand</code> kleiner als 21 ist, wiederhole den Block (inklusive geschweifter Klammern).",
+              hint: "Verknüpfe beide Bedingungen mit dem logischen UND-Operator.",
+              rows: 3,
+              context: "Vorhandene Variablen: <code>hit</code> (string) und <code>spielerHand</code> (int).",
+              checks: [
+                { pattern: "while\\s*\\(\\s*hit\\s*==\\s*\"hit\"\\s*&&\\s*spielerHand\\s*<\\s*21\\s*\\)\\s*\\{[\\s\\S]*\\}", message: "Prüfe beide Teilbedingungen, die logische Verknüpfung und die Blockklammern." }
+              ]
+            },
+            {
+              instruction: "Solange <code>versuche</code> größer als 0 ist, gib den aktuellen Wert von <code>versuche</code> auf der Konsole aus und verringere <code>versuche</code> anschließend um 1.",
+              hint: "Vergiss nicht, die Zählvariable innerhalb der Schleife um 1 herunterzuzählen.",
+              rows: 5,
+              context: "Vorhandene Variable: <code>versuche</code> (Datentyp: int).",
+              checks: [
+                { pattern: "while\\s*\\(\\s*versuche\\s*>\\s*0\\s*\\)", message: "Prüfe den Schleifenkopf (solange versuche größer als 0)." },
+                { pattern: "Console\\.Write(Line)?\\s*\\(\\s*versuche\\s*\\)\\s*;", message: "Die Ausgabe von versuche in der Schleife fehlt." },
+                { pattern: "(versuche\\s*--|--\\s*versuche|versuche\\s*-=\\s*1|versuche\\s*=\\s*versuche\\s*-\\s*1)\\s*;", message: "Das Verringern von versuche um 1 fehlt." }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    const DEFAULT_TOTAL_QUIZ_DATA = {
+      title: "Blackjack – Schleifen, Bedingungen & Neu-Spielen (C#)",
+      stages: [
+        { id: 1, name: "Äußere Spielschleife & Zufallsgenerator", color: "#99f6e4", pointsPerTask: 10, tasks: [
+          { file: "Program.cs", instruction: "Lege eine Textvariable <code>nochmalSpielen</code> mit dem Startwert <code>\"j\"</code> an, um festzuhalten, ob eine Runde gespielt bzw. wiederholt werden soll.", hint: "Textwerte stehen in doppelten Anführungszeichen.", rows: 1, solutionCode: 'string nochmalSpielen = "j";' },
+          { file: "Program.cs", instruction: "Erstelle einen Zufallsgenerator namens <code>zufall</code> mit <code>new Random()</code>, um Kartenwerte zu ziehen.", hint: "Verwende Random zufall = new Random();", rows: 1, solutionCode: "Random zufall = new Random();" },
+          { file: "Program.cs", instruction: "Der Spieler soll solange eine neue Runde starten dürfen, wie er weiterspielen möchte. Starte dafür eine Schleife und öffne den Block mit <code>{</code> – schließe ihn noch nicht.", hint: "Nutze eine while-Schleife mit der Bedingung nochmalSpielen == \"j\" und beende die Zeile mit {.", rows: 2, context: "Vorhanden: <code>nochmalSpielen</code> (string).", solutionCode: 'while (nochmalSpielen == "j")\n{' }
+        ]},
+        { id: 2, name: "Rundenstart & innere Spielschleife", color: "#6ee7b7", pointsPerTask: 25, tasks: [
+          { file: "Program.cs", instruction: "Lege zu Beginn der Runde einen Punktestand mit dem Startwert <code>0</code> (<code>spielerPunkte</code>) und eine Variable für die Kartenentscheidung mit dem Startwert <code>\"j\"</code> (<code>entscheidung</code>) an.", hint: "Setze int spielerPunkte = 0; und string entscheidung = \"j\";.", rows: 2, solutionCode: 'int spielerPunkte = 0;\nstring entscheidung = "j";' },
+          { file: "Program.cs", instruction: "Solange der Spieler noch unter 21 Punkten liegt und weiterspielen möchte, soll er weitere Karten ziehen können. Lege dafür eine Schleife an und öffne den Block mit <code>{</code> – schließe ihn noch nicht.", hint: 'Nutze eine while-Schleife mit spielerPunkte < 21 && entscheidung == "j" und öffne mit {.', rows: 2, context: "Vorhanden: <code>spielerPunkte</code> (int) und <code>entscheidung</code> (string).", solutionCode: 'while (spielerPunkte < 21 && entscheidung == "j")\n{' },
+          { file: "Program.cs", instruction: "Ziehe eine zufällige Karte (von 1 bis 11) und addiere ihren Wert auf den bisherigen Punktestand (<code>spielerPunkte</code>).", hint: "Nutze += und zufall.Next(1, 12).", rows: 1, context: "Vorhanden: <code>spielerPunkte</code> (int) und <code>zufall</code> (Random).", solutionCode: "spielerPunkte += zufall.Next(1, 12);" },
+          { file: "Program.cs", instruction: "Gib auf der Konsole den aktuellen Punktestand (<code>spielerPunkte</code>) aus.", hint: "Nutze Console.WriteLine(...) und die Variable spielerPunkte.", rows: 1, context: "Vorhanden: <code>spielerPunkte</code> (int).", solutionCode: 'Console.WriteLine("Aktuelle Punkte: " + spielerPunkte);' }
+        ]},
+        { id: 3, name: "Weiterziehen abfragen & innere Schleife schließen", color: "#bae6fd", pointsPerTask: 35, tasks: [
+          { file: "Program.cs", instruction: "Wenn der Spieler noch nicht bei 21 Punkten angelangt ist, frage danach, ob er eine weitere Karte ziehen möchte, und speichere seine Antwort in <code>entscheidung</code>. Andernfalls weise der Variable <code>entscheidung</code> den Wert <code>\"n\"</code> zu.", hint: 'Nutze if (spielerPunkte < 21) ... else { entscheidung = "n"; }.', rows: 8, context: "Vorhanden: <code>spielerPunkte</code> (int) und <code>entscheidung</code> (string).", solutionCode: 'if (spielerPunkte < 21)\n{\n    Console.WriteLine("Noch eine Karte ziehen? (j/n)");\n    entscheidung = Console.ReadLine();\n}\nelse\n{\n    entscheidung = "n";\n}' },
+          { file: "Program.cs", instruction: "Schließe die innere Schleife mit einer schließenden geschweiften Klammer <code>}</code>.", hint: "Gib } ein.", rows: 1, context: "Schließt die innere Spielschleife.", solutionCode: "}" }
+        ]},
+        { id: 4, name: "Auswertung, Neu-Spielen-Abfrage & äußere Schleife schließen", color: "#fbcfe8", pointsPerTask: 50, tasks: [
+          { file: "Program.cs", instruction: "Wenn der Spieler mehr als 21 Punkte hat, gib <code>\"Bust\"</code> aus; wenn er genau 21 Punkte erreicht hat, gib <code>\"Win\"</code> aus; andernfalls gib seinen aktuellen Punktestand aus.", hint: "Nutze if (spielerPunkte > 21), else if (spielerPunkte == 21) und else.", rows: 12, context: "Vorhanden: <code>spielerPunkte</code> (int).", solutionCode: 'if (spielerPunkte > 21)\n{\n    Console.WriteLine("Bust");\n}\nelse if (spielerPunkte == 21)\n{\n    Console.WriteLine("Win");\n}\nelse\n{\n    Console.WriteLine("Punktestand: " + spielerPunkte);\n}' },
+          { file: "Program.cs", instruction: "Frage den Spieler, ob er noch einmal spielen möchte, und lies seine Antwort in <code>nochmalSpielen</code> ein.", hint: "Zuerst Console.WriteLine(...), darunter nochmalSpielen = Console.ReadLine();.", rows: 2, context: "Vorhanden: <code>nochmalSpielen</code> (string).", solutionCode: 'Console.WriteLine("Noch einmal spielen? (j/n)");\nnochmalSpielen = Console.ReadLine();' },
+          { file: "Program.cs", instruction: "Schließe die äußere Schleife mit einer schließenden geschweiften Klammer <code>}</code>.", hint: "Gib } ein.", rows: 1, context: "Schließt die äußere Spielschleife.", solutionCode: "}" }
+        ]}
+      ]
+    };
+
+    const DEFAULT_SOLUTION_CODE = [
+      ["int punkte;", "string benutzerName;", "double kontostand;"],
+      ['string spielerName = "Peter";', "int leben = 3;", "bool istAktiv = true;"],
+      ['Console.WriteLine("Willkommen im Spiel!");', 'Console.WriteLine("Bitte gib deinen Namen ein:");', "Console.WriteLine(punkte);"],
+      ['Console.WriteLine("Willkommen " + benutzerName);', 'Console.WriteLine("Kontostand: " + kontoStand);', 'Console.WriteLine("Du hast noch " + leben + " Leben");'],
+      ['Console.WriteLine("Bitte gib deinen Namen ein:");\nname = Console.ReadLine();', 'Console.WriteLine("Bitte gib deine Stadt ein:");\nstring stadt = Console.ReadLine();', 'Console.WriteLine("Noch eine Karte ziehen?");\nhit = Console.ReadLine();'],
+      ["alter = Convert.ToInt32(Console.ReadLine());", 'Console.WriteLine("Bitte gib deinen Wetteinsatz ein:");\nwettEinsatz = Convert.ToInt32(Console.ReadLine());', "int anzahl = Convert.ToInt32(Console.ReadLine());"],
+      ["gesamt = preis + versand;", "kontoStand += wettEinsatz * 2;", "kontoStand -= wettEinsatz;"],
+      ["Random kartenDeck = new Random();", "augensumme = wuerfel.Next(1, 7);", "spielerHand = kartenDeck.Next(1, 11) + kartenDeck.Next(1, 11);"],
+      ['if (punkte >= 50)\n{\n    Console.WriteLine("Gewonnen!");\n}', 'if (alter >= 18)\n{\n    Console.WriteLine("Zutritt erlaubt.");\n}\nelse\n{\n    Console.WriteLine("Zutritt nicht erlaubt.");\n}', 'if (spielerHand > 21)\n{\n    Console.WriteLine("Verloren.");\n}\nelse if (spielerHand == 21)\n{\n    Console.WriteLine("Blackjack!");\n}'],
+      ["while (dealerHand < 17)\n{\n    dealerHand += kartenDeck.Next(1, 11);\n}", 'while (hit == "hit" && spielerHand < 21)\n{\n    Console.WriteLine(spielerHand);\n}', "while (versuche > 0)\n{\n    Console.WriteLine(versuche);\n    versuche--;\n}"]
+    ];
+
+    // =========================================================================
+    // 3. SPIELZUSTAND & TIMER-STEUERUNG
+    // =========================================================================
+    let singleChallengeData = JSON.parse(JSON.stringify(DEFAULT_QUIZ_DATA));
+    singleChallengeData.stages.forEach((stage, stageIdx) => stage.tasks.forEach((task, taskIdx) => {
+      if (!task.file) task.file = "Program.cs";
+      if (!task.solutionCode) task.solutionCode = DEFAULT_SOLUTION_CODE[stageIdx]?.[taskIdx] || "";
+    }));
+    let totalChallengeData = prepareQuizData(JSON.parse(JSON.stringify(DEFAULT_TOTAL_QUIZ_DATA)));
+    let challengeMode = "single";
+    let quizData = JSON.parse(JSON.stringify(singleChallengeData));
+
+    function activateChallengeMode(mode) {
+      challengeMode = mode === "total" ? "total" : "single";
+      const source = challengeMode === "total" ? totalChallengeData : singleChallengeData;
+      quizData = prepareQuizData(JSON.parse(JSON.stringify(source)));
+      const selector = document.getElementById("challengeModeSelect");
+      if (selector) selector.value = challengeMode;
+    }
+
+    function storeChallengeCatalog(mode, data) {
+      const prepared = prepareQuizData(JSON.parse(JSON.stringify(data)));
+      if (mode === "total") totalChallengeData = prepared;
+      else singleChallengeData = prepared;
+      activateChallengeMode(mode);
+    }
+    let selectedMinutes = 10;
+    let gameState = "start"; // "start" | "playing" | "ended"
+    let gradingMode = "automatic";
+    let inputMode = "text";
+    let contextMode = "solution";
+    let learningPauseEnabled = false;
+    let apiProvider = "groq";
+    let studentApiKey = "";
+    let timerEnabled = true;
+    let contextCollapsed = false;
+    let activeContextFile = "";
+    let ownCodeHistory = {};
+    let currentTaskCompletionCode = "";
+    let taskPointsAwardedCurrent = false;
+    let aiAwardedForCurrent = false;
+    let aiSolvedForCurrent = false;
+    let selectedBlock = null;
+    let blockCells = Array.from({ length: 120 }, () => null);
+
+    try {
+      studentApiKey = sessionStorage.getItem("csharp_student_api_key") || "";
+      apiProvider = sessionStorage.getItem("csharp_api_provider") || "groq";
+    } catch (error) {}
+
+    let currentStageIdx = 0;
+    let currentTaskIdx = 0;
+    let score = 0;
+    let solvedTotal = 0;
+    let attemptsTotal = 0;
+    let hintUsedForCurrent = false;
+
+    let totalSeconds = 600;
+    let remainingSeconds = 600;
+    let timerInterval = null;
+
+    function getTotalTasksCount() {
+      return quizData.stages.reduce((acc, st) => acc + st.tasks.length, 0);
+    }
+
+    function tokensToCode(tokens) {
+      return (tokens || []).map(token => token === "↵" ? "\n" : String(token)).join(" ").replace(/ *\n */g, "\n");
+    }
+
+    function tokenizeCSharp(code) {
+      return String(code || "").match(/@?"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[A-Za-z_]\w*|\d+(?:\.\d+)?|==|!=|<=|>=|&&|\|\||\+=|-=|\+\+|--|[^\s]/g) || [];
+    }
+
+    function normalizeCSharpSequence(code) {
+      const tokens = tokenizeCSharp(code);
+      const normalized = [];
+      const aliases = { int32: "int", int64: "long", boolean: "bool" };
+      for (let index = 0; index < tokens.length; index++) {
+        const token = tokens[index];
+        if (token.toLowerCase() === "this" && tokens[index + 1] === ".") {
+          index++;
+          continue;
+        }
+        if (/^@?"|^'/.test(token)) normalized.push(token);
+        else {
+          const lower = token.toLowerCase();
+          normalized.push(aliases[lower] || lower);
+        }
+      }
+      return normalized;
+    }
+
+    function compareCSharpCode(expectedCode, userCode) {
+      const expected = normalizeCSharpSequence(expectedCode);
+      const actual = normalizeCSharpSequence(userCode);
+      const length = Math.max(expected.length, actual.length);
+      if (!length) return { percent: 0, exact: false };
+      let matches = 0;
+      for (let index = 0; index < length; index++) {
+        if (expected[index] !== undefined && expected[index] === actual[index]) matches++;
+      }
+      return { percent: Math.round(matches / length * 100), exact: expected.length === actual.length && matches === length };
+    }
+
+    function renderLearningPauseAnalysis(task, userCode) {
+      const panel = document.getElementById("learningPausePanel");
+      const head = document.getElementById("learningPauseHead");
+      const body = document.getElementById("learningPauseBody");
+      const message = document.getElementById("learningPauseMessage");
+      head.replaceChildren();
+      body.replaceChildren();
+      message.textContent = "Überarbeite deine Lösung und prüfe sie erneut. Weiter geht es erst ab 50 %.";
+
+      const headings = ["Position", "Erwartet", "Deine Eingabe", "Status"];
+      const headerRow = document.createElement("tr");
+      headings.forEach(label => {
+        const cell = document.createElement("th");
+        cell.textContent = label;
+        headerRow.appendChild(cell);
+      });
+      head.appendChild(headerRow);
+
+      if (task.solutionCode) {
+        const expected = normalizeCSharpSequence(task.solutionCode);
+        const actual = normalizeCSharpSequence(userCode);
+        const length = Math.max(expected.length, actual.length);
+        for (let index = 0; index < length; index++) {
+          const matches = expected[index] !== undefined && expected[index] === actual[index];
+          const row = document.createElement("tr");
+          [String(index + 1), expected[index] || "(Ende)", actual[index] || "(leer)", matches ? "Richtig" : "Abweichung"].forEach((value, cellIndex) => {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            if (cellIndex === 1) cell.className = "expected";
+            if (cellIndex === 2 || (cellIndex === 3 && !matches)) cell.className = "actual";
+            row.appendChild(cell);
+          });
+          body.appendChild(row);
+        }
+      } else {
+        (task.checks || []).forEach((check, index) => {
+          const matches = regexCheckMatches(check, userCode);
+          const row = document.createElement("tr");
+          [String(index + 1), check.message, userCode, matches ? "Richtig" : "Abweichung"].forEach((value, cellIndex) => {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            if (cellIndex === 1) cell.className = "expected";
+            if (cellIndex === 2 || (cellIndex === 3 && !matches)) cell.className = "actual";
+            row.appendChild(cell);
+          });
+          body.appendChild(row);
+        });
+      }
+      panel.style.display = "block";
+    }
+
+    function regexCheckMatches(check, userCode) {
+      const flags = check.flags || "";
+      if (new RegExp(check.pattern, flags).test(userCode)) return true;
+      const fixedStrings = [...check.pattern.matchAll(/"([^"]*)"/g)]
+        .map(match => match[1])
+        .filter(value => value && !/[\\[\]{}.*+?^$|]/.test(value));
+      if (fixedStrings.some(value => !userCode.includes(`"${value}"`))) return false;
+      return new RegExp(check.pattern, flags.includes("i") ? flags : `${flags}i`).test(userCode);
+    }
+
+    function prepareQuizData(data) {
+      data.stages.forEach(stage => stage.tasks.forEach(task => {
+        if (!task.file) task.file = "Program.cs";
+        if (!task.solutionCode && Array.isArray(task.solution)) task.solutionCode = tokensToCode(task.solution);
+      }));
+      return data;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec);
+      const mins = Math.floor(s / 60);
+      const secs = s % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function updateHUD() {
+      const totalTasks = getTotalTasksCount();
+      document.getElementById("timerDisplay").textContent = timerEnabled ? formatTime(remainingSeconds) : "∞";
+      document.getElementById("scoreDisplay").textContent = score;
+      document.getElementById("progressDisplay").textContent = `${solvedTotal} / ${totalTasks}`;
+
+      const pct = totalTasks > 0 ? Math.round((solvedTotal / totalTasks) * 100) : 0;
+      document.getElementById("globalProgressFill").style.width = `${pct}%`;
+
+      const timerBox = document.getElementById("timerBox");
+      timerBox.classList.remove("timer-warn", "timer-danger");
+      if (gameState === "playing" && timerEnabled) {
+        if (remainingSeconds <= 30) {
+          timerBox.classList.add("timer-danger");
+        } else if (remainingSeconds <= 60) {
+          timerBox.classList.add("timer-warn");
+        }
+      }
+    }
+
+    function renderStageSidebar() {
+      const list = document.getElementById("levelList");
+      document.getElementById("stageCountLabel").textContent = `${quizData.stages.length} Stufen`;
+      list.innerHTML = "";
+
+      quizData.stages.forEach((stage, idx) => {
+        const isDone = gameState === "ended"
+          ? (idx < currentStageIdx || (idx === currentStageIdx && currentTaskIdx >= stage.tasks.length))
+          : idx < currentStageIdx;
+        const isCurrent = gameState === "playing" && idx === currentStageIdx;
+
+        const item = document.createElement("div");
+        item.className = "level-item";
+        if (isDone) item.classList.add("done");
+        else if (isCurrent) item.classList.add("current");
+        else item.classList.add("locked");
+
+        const iconText = isDone ? "✓" : (isCurrent ? "▶" : (idx + 1));
+        const subProgress = isDone
+          ? `${stage.tasks.length}/${stage.tasks.length}`
+          : (isCurrent ? `${currentTaskIdx}/${stage.tasks.length}` : `0/${stage.tasks.length}`);
+
+        item.innerHTML = `
+          <div class="level-left">
+            <span class="level-status-icon">${iconText}</span>
+            <span class="level-title" title="${stage.name}">${stage.name}</span>
+          </div>
+          <div class="level-meta">
+            <span>${subProgress}</span>
+            <span class="pts-tag">+${stage.pointsPerTask}</span>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    const BLOCK_TOKEN_OPTIONS = [
+      "public", "private", "class", "int", "string", "double", "bool", "void", "return", "if", "else", "while", "new",
+      "Console.WriteLine", "Console.Write", "Console.ReadLine", "Convert.ToInt32", "int.Parse", "Random", "DateTime.Today",
+      "name", "benutzerName", "punkte", "leben", "istAktiv", "kontoStand", "preis", "versand", "gesamt", "wettEinsatz",
+      "alter", "name", "stadt", "hit", "anzahl", "kartenDeck", "wuerfel", "augensumme", "spielerHand", "dealerHand", "versuche",
+      "=", "+", "-", "*", "+=", "-=", ">=", "<", "==", "&&", "(", ")", "{", "}", ";", ".", ",",
+      "1", "2", "3", "6", "7", "10", "11", "17", "18", "21", "50", '"Peter"', '"hit"', '"Willkommen im Spiel!"', '"Gewonnen!"', "↵"
+    ];
+
+    function getTaskFile(task) {
+      return typeof task.file === "string" && task.file.trim() ? task.file.trim() : "Projektkontext";
+    }
+
+    function getCurrentTask() {
+      return quizData.stages[currentStageIdx].tasks[currentTaskIdx];
+    }
+
+    function getCurrentCode() {
+      if (inputMode === "blocks") {
+        return blockCells.filter(Boolean).map(cell => cell.value === "↵" ? "\n" : cell.value).join(" ").replace(/ *\n */g, "\n");
+      }
+      return document.getElementById("codeInput").value;
+    }
+
+    function updateCodeInputFromBlocks() {
+      document.getElementById("codeInput").value = getCurrentCode();
+      focusCurrentContextFile();
+    }
+
+    function renderBlockInput() {
+      const pool = document.getElementById("blockPool");
+      const matrix = document.getElementById("blockMatrix");
+      if (!pool || !matrix) return;
+      pool.replaceChildren();
+      BLOCK_TOKEN_OPTIONS.forEach(value => {
+        const token = document.createElement("button");
+        token.type = "button";
+        token.className = "block-token";
+        if (selectedBlock === value) token.classList.add("selected");
+        token.textContent = value === "↵" ? "Zeilenumbruch" : value;
+        token.draggable = true;
+        token.addEventListener("click", () => {
+          selectedBlock = selectedBlock === value ? null : value;
+          renderBlockInput();
+        });
+        token.addEventListener("dragstart", event => event.dataTransfer.setData("text/plain", value));
+        pool.appendChild(token);
+      });
+
+      matrix.replaceChildren();
+      blockCells.forEach((value, index) => {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "block-cell";
+        if (value) {
+          cell.classList.add("filled");
+          if (value.value === "↵") cell.classList.add("newline");
+        }
+        cell.textContent = value ? (value.value === "↵" ? "↵" : value.value) : "·";
+        cell.title = value ? value.value : "Leere Zelle";
+        cell.addEventListener("click", () => {
+          if (selectedBlock) blockCells[index] = { value: selectedBlock };
+          else if (blockCells[index]) blockCells[index] = null;
+          selectedBlock = null;
+          renderBlockInput();
+          updateCodeInputFromBlocks();
+        });
+        cell.addEventListener("dragover", event => event.preventDefault());
+        cell.addEventListener("drop", event => {
+          event.preventDefault();
+          const value = event.dataTransfer.getData("text/plain");
+          if (BLOCK_TOKEN_OPTIONS.includes(value)) {
+            blockCells[index] = { value };
+            renderBlockInput();
+            updateCodeInputFromBlocks();
+          }
+        });
+        cell.addEventListener("dblclick", () => {
+          const currentValue = value ? value.value : "";
+          const editedValue = prompt("Baustein eingeben:", currentValue);
+          if (editedValue === null) return;
+          blockCells[index] = editedValue.trim() ? { value: editedValue } : null;
+          renderBlockInput();
+          updateCodeInputFromBlocks();
+        });
+        matrix.appendChild(cell);
+      });
+    }
+
+    function applyInputModeUI() {
+      document.getElementById("directInputPanel").style.display = inputMode === "text" ? "block" : "none";
+      document.getElementById("blockInputPanel").style.display = inputMode === "blocks" ? "block" : "none";
+      document.getElementById("codeInput").rows = getCurrentTask()?.rows || 3;
+      renderBlockInput();
+    }
+
+    function applyPracticeSettings(settings = {}) {
+      if (["single", "total"].includes(settings.challengeMode) && settings.challengeMode !== challengeMode) {
+        activateChallengeMode(settings.challengeMode);
+      }
+      if (["automatic", "ai"].includes(settings.gradingMode)) gradingMode = settings.gradingMode;
+      if (["text", "blocks"].includes(settings.inputMode)) inputMode = settings.inputMode;
+      if (["solution", "own", "none"].includes(settings.contextMode)) contextMode = settings.contextMode;
+      if (typeof settings.learningPauseEnabled === "boolean") learningPauseEnabled = settings.learningPauseEnabled;
+      if (["groq", "openai"].includes(settings.apiProvider)) apiProvider = settings.apiProvider;
+      if (typeof settings.timerEnabled === "boolean") timerEnabled = settings.timerEnabled;
+      if (Number.isFinite(settings.selectedMinutes)) selectedMinutes = Math.max(1, Math.min(60, settings.selectedMinutes));
+
+      document.getElementById("gradingModeSelect").value = gradingMode;
+      document.getElementById("challengeModeSelect").value = challengeMode;
+      document.getElementById("inputModeSelect").value = inputMode;
+      document.getElementById("contextModeSelect").value = contextMode;
+      document.getElementById("learningPauseToggle").checked = learningPauseEnabled;
+      document.getElementById("apiProviderSelect").value = apiProvider;
+      document.getElementById("timerEnabledCheckbox").checked = timerEnabled;
+      document.getElementById("timerMinutesInput").value = selectedMinutes;
+      document.getElementById("timerMinutesInput").disabled = !timerEnabled;
+      applyInputModeUI();
+    }
+
+    function getPeerPracticeSettings() {
+      return { challengeMode, gradingMode, inputMode, contextMode, learningPauseEnabled, apiProvider, timerEnabled, selectedMinutes };
+    }
+
+    function getPreviousTasksForFile(file) {
+      if (challengeMode === "single") return [];
+      const previous = [];
+      for (let stageIdx = 0; stageIdx < quizData.stages.length; stageIdx++) {
+        const stage = quizData.stages[stageIdx];
+        for (let taskIdx = 0; taskIdx < stage.tasks.length; taskIdx++) {
+          if (stageIdx === currentStageIdx && taskIdx === currentTaskIdx) return previous;
+          const task = stage.tasks[taskIdx];
+          if (getTaskFile(task) === file) previous.push({ stageIdx, taskIdx, task });
+        }
+      }
+      return previous;
+    }
+
+    function findClassFrame(code) {
+      const classMatch = /\bclass\s+[A-Za-z_]\w*/.exec(code);
+      if (!classMatch) return null;
+      const openingBrace = code.indexOf("{", classMatch.index + classMatch[0].length);
+      if (openingBrace < 0) return null;
+      let depth = 0;
+      let inString = false;
+      let inCharacter = false;
+      let escaped = false;
+      for (let index = openingBrace; index < code.length; index++) {
+        const character = code[index];
+        if (escaped) { escaped = false; continue; }
+        if ((inString || inCharacter) && character === "\\") { escaped = true; continue; }
+        if (!inCharacter && character === '"') { inString = !inString; continue; }
+        if (!inString && character === "'") { inCharacter = !inCharacter; continue; }
+        if (inString || inCharacter) continue;
+        if (character === "{") depth++;
+        else if (character === "}" && --depth === 0) return { classMatch, openingBrace, closingBrace: index };
+      }
+      return null;
+    }
+
+    function formatClassMember(memberCode, baselineCode) {
+      const frame = findClassFrame(baselineCode);
+      if (!frame) return memberCode;
+      const lineStart = baselineCode.lastIndexOf("\n", frame.classMatch.index) + 1;
+      const classIndent = baselineCode.slice(lineStart, frame.classMatch.index).match(/^[ \t]*/)[0];
+      const memberIndent = `${classIndent}    `;
+      const lines = memberCode.split(/\r?\n/);
+      const nonEmpty = lines.filter(line => line.trim());
+      const sharedIndent = nonEmpty.length ? Math.min(...nonEmpty.map(line => line.match(/^[ \t]*/)[0].length)) : 0;
+      return lines.map(line => line.trim() ? `${memberIndent}${line.slice(sharedIndent)}` : "").join("\n").replace(/\n+$/, "");
+    }
+
+    function mergeCodeIntoContext(baselineCode, additionCode) {
+      if (!additionCode) return baselineCode;
+      if (!baselineCode) return additionCode;
+      const frame = findClassFrame(baselineCode);
+      if (!frame) return `${baselineCode.trimEnd()}\n${additionCode}`;
+      const before = baselineCode.slice(0, frame.closingBrace).trimEnd();
+      return `${before}\n${formatClassMember(additionCode, baselineCode)}\n${baselineCode.slice(frame.closingBrace)}`;
+    }
+
+    function getContextBaseline(file, currentTask) {
+      if (contextMode === "solution" && file === getTaskFile(currentTask) && currentTask.contextCode) return currentTask.contextCode;
+      if (challengeMode === "single") return "";
+      return getPreviousTasksForFile(file).reduce((code, { stageIdx, taskIdx, task }) => {
+        const addition = contextMode === "own"
+          ? ownCodeHistory[`${stageIdx}-${taskIdx}`] || ""
+          : task.solutionCode || "";
+        return mergeCodeIntoContext(code, addition);
+      }, "");
+    }
+
+    function focusCurrentContextFile() {
+      if (gameState !== "playing") return;
+      activeContextFile = getTaskFile(getCurrentTask());
+      renderContextPanel();
+    }
+
+    function renderContextPanel() {
+      const panel = document.getElementById("liveContextPanel");
+      if (!panel) return;
+      if (contextMode === "none" || gameState !== "playing") {
+        panel.style.display = "none";
+        return;
+      }
+      const task = getCurrentTask();
+      const currentFile = getTaskFile(task);
+      const files = [...new Set(quizData.stages.flatMap(stage => stage.tasks.map(getTaskFile)))];
+      if (!files.includes(activeContextFile)) activeContextFile = currentFile;
+
+      const tabs = document.getElementById("contextFileTabs");
+      tabs.replaceChildren();
+      files.forEach(file => {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "context-tab";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-pressed", String(file === activeContextFile));
+        tab.textContent = file;
+        tab.addEventListener("click", () => { activeContextFile = file; renderContextPanel(); });
+        tabs.appendChild(tab);
+      });
+
+      const baseline = getContextBaseline(activeContextFile, task);
+      const live = activeContextFile === currentFile ? getCurrentCode() : "";
+      const frame = findClassFrame(baseline);
+      const header = frame ? baseline.slice(0, frame.openingBrace + 1) : "";
+      const previous = frame ? baseline.slice(frame.openingBrace + 1, frame.closingBrace).replace(/\s+$/, "") : baseline;
+      const liveMember = frame && live ? formatClassMember(live, baseline) : live;
+      document.getElementById("liveContextTitle").textContent = `Aktueller Stand (${activeContextFile})`;
+      document.getElementById("contextHeaderLine").textContent = header;
+      document.getElementById("contextPrevLine").textContent = previous;
+      document.getElementById("contextLiveLine").textContent = liveMember ? `${previous ? "\n" : ""}${liveMember}` : "";
+      document.getElementById("contextFooterLine").textContent = frame ? `\n${baseline.slice(frame.closingBrace)}` : "";
+      document.getElementById("liveContextContent").style.display = contextCollapsed ? "none" : "block";
+      const toggle = document.getElementById("toggleContextBtn");
+      toggle.textContent = contextCollapsed ? "Einblenden" : "Ausblenden";
+      panel.style.display = "block";
+    }
+
+    function renderCurrentQuestion() {
+      const stage = quizData.stages[currentStageIdx];
+      const task = stage.tasks[currentTaskIdx];
+      hintUsedForCurrent = false;
+      taskPointsAwardedCurrent = false;
+      aiAwardedForCurrent = false;
+      aiSolvedForCurrent = false;
+      currentTaskCompletionCode = "";
+      activeContextFile = getTaskFile(task);
+      blockCells = Array.from({ length: 120 }, () => null);
+      selectedBlock = null;
+
+      document.getElementById("qStageBadge").textContent = `Stufe ${currentStageIdx + 1} / ${quizData.stages.length}`;
+      const typeBadge = document.getElementById("qTypeBadge");
+      typeBadge.textContent = stage.name;
+      typeBadge.style.backgroundColor = stage.color || "#e2e8f0";
+
+      document.getElementById("qPointsBadge").textContent = `+${stage.pointsPerTask} Punkte`;
+      document.getElementById("qSubCounter").textContent = `Aufgabe ${currentTaskIdx + 1} von ${stage.tasks.length}`;
+
+      const dotsWrap = document.getElementById("qStepDots");
+      dotsWrap.innerHTML = "";
+      stage.tasks.forEach((_, idx) => {
+        const dot = document.createElement("span");
+        dot.className = "step-dot";
+        if (idx < currentTaskIdx) dot.classList.add("done");
+        else if (idx === currentTaskIdx) dot.classList.add("active");
+        dotsWrap.appendChild(dot);
+      });
+
+      document.getElementById("qInstruction").innerHTML = task.instruction;
+
+      const ctxBox = document.getElementById("qContextBox");
+      if (task.context) {
+        ctxBox.style.display = "block";
+        ctxBox.innerHTML = task.context;
+      } else {
+        ctxBox.style.display = "none";
+      }
+
+      const editor = document.getElementById("codeInput");
+      editor.value = "";
+      editor.rows = task.rows || 2;
+      editor.classList.remove("state-ok", "state-err");
+      editor.disabled = false;
+      applyInputModeUI();
+
+      const fb = document.getElementById("feedbackBanner");
+      fb.className = "feedback-banner";
+      fb.textContent = "";
+
+      const hintBox = document.getElementById("hintBox");
+      hintBox.style.display = "none";
+      hintBox.textContent = "";
+
+      document.getElementById("showHintBtn").disabled = false;
+      document.getElementById("resetTaskBtn").disabled = false;
+      document.getElementById("submitAnswerBtn").disabled = false;
+      document.getElementById("blockInputPanel").style.pointerEvents = "auto";
+      document.getElementById("submitAnswerBtn").textContent = gradingMode === "ai" ? "KI-Bewertung starten" : "Antwort prüfen ✓";
+      document.getElementById("nextTaskBtn").style.display = "none";
+      document.getElementById("aiFeedbackBox").style.display = "none";
+      document.getElementById("aiFeedbackBox").textContent = "";
+      document.getElementById("learningPausePanel").style.display = "none";
+
+      renderStageSidebar();
+      renderContextPanel();
+      updateHUD();
+      if (inputMode === "text") setTimeout(() => editor.focus(), 30);
+    }
+
+    function readPracticeSettings() {
+      activateChallengeMode(document.getElementById("challengeModeSelect").value);
+      gradingMode = document.getElementById("gradingModeSelect").value;
+      inputMode = document.getElementById("inputModeSelect").value;
+      contextMode = document.getElementById("contextModeSelect").value;
+      learningPauseEnabled = document.getElementById("learningPauseToggle").checked;
+      apiProvider = document.getElementById("apiProviderSelect").value;
+      studentApiKey = document.getElementById("studentApiKeyInput").value.trim();
+      timerEnabled = document.getElementById("timerEnabledCheckbox").checked;
+      selectedMinutes = Math.max(1, Math.min(60, Number.parseInt(document.getElementById("timerMinutesInput").value, 10) || 10));
+      try {
+        sessionStorage.setItem("csharp_student_api_key", studentApiKey);
+        sessionStorage.setItem("csharp_api_provider", apiProvider);
+      } catch (error) {}
+      return getPeerPracticeSettings();
+    }
+
+    function startQuiz() {
+      readPracticeSettings();
+      gameState = "playing";
+      currentStageIdx = 0;
+      currentTaskIdx = 0;
+      score = 0;
+      solvedTotal = 0;
+      attemptsTotal = 0;
+      ownCodeHistory = {};
+
+      totalSeconds = timerEnabled ? selectedMinutes * 60 : 0;
+      remainingSeconds = totalSeconds;
+
+      document.getElementById("startScreen").style.display = "none";
+      document.getElementById("endScreen").style.display = "none";
+      document.getElementById("quizScreen").style.display = "block";
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = timerEnabled ? setInterval(() => {
+        remainingSeconds--;
+        updateHUD();
+        if (remainingSeconds <= 0) endQuiz(true, "timeout");
+      }, 1000) : null;
+
+      renderCurrentQuestion();
+    }
+
+    function endQuiz(timeExpired = false, reason = "normal") {
+      gameState = "ended";
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+
+      if (conn && conn.open) {
+        if (reason === "normal" || reason === "timeout") {
+          try { conn.send({ type: "forfeit" }); } catch (e) {}
+        }
+      }
+      if (conn) {
+        setTimeout(() => { if (conn) { try { conn.close(); } catch (e) {} } }, 300);
+      }
+
+      document.getElementById("startScreen").style.display = "none";
+      document.getElementById("quizScreen").style.display = "none";
+      document.getElementById("endScreen").style.display = "block";
+
+      const totalTasks = getTotalTasksCount();
+      const timeUsed = timerEnabled ? totalSeconds - Math.max(0, remainingSeconds) : 0;
+      const accuracy = attemptsTotal > 0 ? Math.round((solvedTotal / attemptsTotal) * 100) : 0;
+
+      let multiplayerResultText = "";
+      const isMultiplayer = isHost || opponentConnected || (conn !== null);
+
+      if (isMultiplayer) {
+        const myScore = score;
+        const oppScore = opponentScore;
+
+        if (reason === "self-finished") {
+          multiplayerResultText = "🏆 Du hast gewonnen! (Alle Aufgaben zuerst gelöst)";
+        } else if (reason === "opponent-finished") {
+          multiplayerResultText = "😞 Du hast verloren. (Gegner hat alle Aufgaben zuerst gelöst)";
+        } else if (reason === "opponent-disconnect" || reason === "host-disconnect") {
+          multiplayerResultText = "🏆 Du hast gewonnen! (Gegner hat das Spiel beendet/verlassen)";
+        } else if (reason === "timeout") {
+          if (myScore > oppScore) multiplayerResultText = "🏆 Du hast gewonnen! (Mehr Punkte bei Zeitablauf)";
+          else if (myScore < oppScore) multiplayerResultText = "😞 Du hast verloren. (Gegner hatte mehr Punkte)";
+          else multiplayerResultText = "🤝 Unentschieden! (Gleiche Punktzahl)";
+        } else if (reason === "opponent-forfeit") {
+          multiplayerResultText = "🏆 Du hast gewonnen! (Gegner hat aufgegeben)";
+        } else {
+          if (myScore > oppScore) multiplayerResultText = "🏆 Du hast gewonnen! (Mehr Punkte)";
+          else if (myScore < oppScore) multiplayerResultText = "😞 Du hast verloren. (Gegner hatte mehr Punkte)";
+          else multiplayerResultText = "🤝 Unentschieden!";
+        }
+      }
+
+      if (multiplayerResultText) {
+        document.getElementById("endTitle").textContent = multiplayerResultText;
+        document.getElementById("endSubtitle").textContent =
+          `Du: ${score} Pkt. (${solvedTotal}/${totalTasks}) · Gegner: ${opponentScore} Pkt. (${opponentSolved}/${totalTasks})`;
+      } else {
+        document.getElementById("endTitle").textContent = timeExpired
+          ? "⏰ Die Zeit ist abgelaufen!"
+          : (solvedTotal === totalTasks ? "🏆 Herzlichen Glückwunsch – Alle Stufen gemeistert!" : "Quiz beendet");
+        document.getElementById("endSubtitle").textContent = timeExpired
+          ? "Dein aktueller Spielstand wurde automatisch ausgewertet."
+          : `Modus: ${timerEnabled ? `${selectedMinutes} Minuten` : "Ohne Timer"} · ${quizData.title}`;
+      }
+
+      document.getElementById("statScore").textContent = `${score} Pkt.`;
+      document.getElementById("statSolved").textContent = `${solvedTotal} / ${totalTasks}`;
+      document.getElementById("statTimeUsed").textContent = timerEnabled ? formatTime(timeUsed) : "—";
+      document.getElementById("statAccuracy").textContent = `${accuracy} %`;
+
+      const reachedStage = Math.min(currentStageIdx + 1, quizData.stages.length);
+      document.getElementById("endDetailsBox").innerHTML = `
+        Erreichte Schwierigkeitsstufe: <strong>Stufe ${reachedStage} von ${quizData.stages.length}</strong> (${quizData.stages[reachedStage - 1].name})
+      `;
+
+      renderStageSidebar();
+      updateHUD();
+    }
+
+    function showNextTaskButton() {
+      document.getElementById("nextTaskBtn").style.display = "inline-flex";
+    }
+
+    function lockCurrentAnswer() {
+      document.getElementById("codeInput").disabled = true;
+      document.getElementById("submitAnswerBtn").disabled = true;
+      document.getElementById("resetTaskBtn").disabled = true;
+      document.getElementById("blockInputPanel").style.pointerEvents = "none";
+    }
+
+    function resetCurrentAttempt() {
+      if (taskPointsAwardedCurrent) return;
+      document.getElementById("codeInput").value = "";
+      document.getElementById("codeInput").disabled = false;
+      document.getElementById("codeInput").classList.remove("state-ok", "state-err");
+      document.getElementById("blockInputPanel").style.pointerEvents = "auto";
+      blockCells = Array.from({ length: 120 }, () => null);
+      selectedBlock = null;
+      document.getElementById("feedbackBanner").className = "feedback-banner";
+      document.getElementById("feedbackBanner").textContent = "";
+      document.getElementById("aiFeedbackBox").style.display = "none";
+      document.getElementById("learningPausePanel").style.display = "none";
+      document.getElementById("nextTaskBtn").style.display = "none";
+      document.getElementById("submitAnswerBtn").disabled = false;
+      document.getElementById("resetTaskBtn").disabled = false;
+      renderBlockInput();
+      renderContextPanel();
+    }
+
+    function goToNextTask() {
+      if (currentTaskCompletionCode) ownCodeHistory[`${currentStageIdx}-${currentTaskIdx}`] = currentTaskCompletionCode;
+      const stage = quizData.stages[currentStageIdx];
+      currentTaskIdx++;
+      if (currentTaskIdx >= stage.tasks.length) {
+        currentStageIdx++;
+        currentTaskIdx = 0;
+      }
+      if (currentStageIdx >= quizData.stages.length) {
+        if (conn && conn.open) conn.send({ type: "finished", solved: solvedTotal, score });
+        endQuiz(false, "self-finished");
+      } else {
+        renderCurrentQuestion();
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    async function runAiReview() {
+      const task = getCurrentTask();
+      const stage = quizData.stages[currentStageIdx];
+      const userCode = getCurrentCode().trim();
+      const box = document.getElementById("aiFeedbackBox");
+      const feedback = document.getElementById("feedbackBanner");
+      if (!userCode) {
+        feedback.className = "feedback-banner err";
+        feedback.textContent = "Bitte gib zuerst deinen C#-Code ein.";
+        return;
+      }
+      if (!studentApiKey.trim()) {
+        box.style.display = "block";
+        box.textContent = "Für die KI-Bewertung fehlt dein persönlicher API-Schlüssel. Trage ihn in der Lobby auf diesem Gerät ein.";
+        return;
+      }
+      if (!task.solutionCode) {
+        box.style.display = "block";
+        box.textContent = "Für diese JSON-Aufgabe ist kein solutionCode hinterlegt; eine KI-Bewertung ist daher nicht verfügbar.";
+        return;
+      }
+
+      box.style.display = "block";
+      box.textContent = "Die KI bewertet deine aktuelle Eingabe …";
+      document.getElementById("submitAnswerBtn").disabled = true;
+      const endpoint = apiProvider === "openai"
+        ? "https://api.openai.com/v1/chat/completions"
+        : "https://api.groq.com/openai/v1/chat/completions";
+      const model = apiProvider === "openai" ? "gpt-4o-mini" : "qwen/qwen3.8-27b";
+      const plainInstruction = String(task.instruction || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${studentApiKey.trim()}`
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            max_tokens: 700,
+            messages: [
+              {
+                role: "system",
+                content: "Du bewertest C#-Lösungen fair und knapp auf Deutsch. Vergleiche nur Aufgabenstellung, Referenzlösung und aktuelle Schülerlösung. Akzeptiere semantisch gleichwertige Schreibweisen. Antworte mit PROZENT: gefolgt von einer ganzen Zahl von 0 bis 100 und danach 2 bis 4 knappen Stichpunkten."
+              },
+              {
+                role: "user",
+                content: `Aufgabe:\n${plainInstruction}\n\nReferenzlösung:\n${task.solutionCode}\n\nAktuelle Lösung:\n${userCode}`
+              }
+            ]
+          })
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 180)}`);
+        const data = await response.json();
+        const reply = data.choices?.[0]?.message?.content?.trim() || "Keine Rückmeldung erhalten.";
+        const match = reply.match(/PROZENT:\s*(\d{1,3})/i);
+        if (!match) throw new Error("Die KI-Antwort enthielt keinen auswertbaren Prozentwert.");
+        const percent = Math.max(0, Math.min(100, Number(match[1])));
+        const feedbackText = reply.replace(/PROZENT:\s*\d{1,3}\s*%?/i, "").trim();
+        const canAdvance = !learningPauseEnabled || percent >= 50 || taskPointsAwardedCurrent;
+        attemptsTotal++;
+
+        if (percent >= 100 && !aiSolvedForCurrent) {
+          aiSolvedForCurrent = true;
+          solvedTotal++;
+        }
+        if (canAdvance) {
+          currentTaskCompletionCode = percent >= 50 || !learningPauseEnabled ? userCode : currentTaskCompletionCode;
+          if (!taskPointsAwardedCurrent) {
+            const maximumPoints = Math.max(1, stage.pointsPerTask - (hintUsedForCurrent ? 3 : 0));
+            const earned = percent > 0 ? Math.max(1, Math.round(maximumPoints * percent / 100)) : 0;
+            score += earned;
+            taskPointsAwardedCurrent = true;
+            aiAwardedForCurrent = true;
+          }
+          showNextTaskButton();
+          lockCurrentAnswer();
+          feedback.className = "feedback-banner ok";
+          feedback.textContent = learningPauseEnabled
+            ? `Bewertung: ${percent} %. Mindestwert erreicht. Klicke auf „Weiter zur nächsten Aufgabe“, wenn du bereit bist.`
+            : `Bewertung: ${percent} %. Klicke auf „Weiter zur nächsten Aufgabe“, wenn du bereit bist.`;
+          document.getElementById("learningPausePanel").style.display = "none";
+          sendProgressToOpponent();
+        } else {
+          feedback.className = "feedback-banner err";
+          feedback.textContent = `Bewertung: ${percent} %. Im Lernpause-Modus brauchst du mindestens 50 %; überarbeite deine Lösung und versuche es erneut.`;
+          renderLearningPauseAnalysis(task, userCode);
+        }
+        box.textContent = feedbackText;
+        updateHUD();
+        renderStageSidebar();
+      } catch (error) {
+        box.textContent = `Die KI-Bewertung ist fehlgeschlagen: ${error.message}`;
+      } finally {
+        document.getElementById("submitAnswerBtn").disabled = false;
+      }
+    }
+
+    function evaluateCurrentAnswer() {
+      if (gameState !== "playing") return;
+      if (gradingMode === "ai") {
+        runAiReview();
+        return;
+      }
+
+      const stage = quizData.stages[currentStageIdx];
+      const task = stage.tasks[currentTaskIdx];
+      const editor = document.getElementById("codeInput");
+      const userCode = getCurrentCode().trim();
+      const fb = document.getElementById("feedbackBanner");
+
+      if (!userCode) {
+        fb.className = "feedback-banner err";
+        fb.textContent = "Bitte gib zuerst deinen C#-Code ein.";
+        return;
+      }
+
+      attemptsTotal++;
+      const errors = [];
+      const checks = task.checks || [];
+      let passedChecks = 0;
+      let percent = 0;
+      if (checks.length) {
+        checks.forEach(chk => {
+          if (regexCheckMatches(chk, userCode)) passedChecks++;
+          else errors.push(chk.message);
+        });
+        percent = errors.length === 0 ? 100 : Math.round((passedChecks / checks.length) * 100);
+      } else if (task.solutionCode) {
+        const comparison = compareCSharpCode(task.solutionCode, userCode);
+        percent = comparison.percent;
+        if (!comparison.exact) errors.push("Vergleiche Aufbau und Reihenfolge der C#-Tokens mit der erwarteten Lösung.");
+      } else {
+        errors.push("Für diese Aufgabe ist keine automatische Prüfvorgabe hinterlegt.");
+      }
+      const canAdvance = errors.length === 0 || (learningPauseEnabled && percent >= 50) || taskPointsAwardedCurrent;
+
+      if (canAdvance) {
+        if (!taskPointsAwardedCurrent) {
+          const maximumPoints = Math.max(1, stage.pointsPerTask - (hintUsedForCurrent ? 3 : 0));
+          const earned = errors.length === 0 ? maximumPoints : Math.max(1, Math.round(maximumPoints * percent / 100));
+          score += earned;
+          taskPointsAwardedCurrent = true;
+          currentTaskCompletionCode = userCode;
+          fb.textContent = learningPauseEnabled && percent < 100
+            ? `✓ Mindestbewertung erreicht: ${percent} %. +${earned} Punkte. Klicke auf „Weiter zur nächsten Aufgabe“, wenn du bereit bist.`
+            : `✓ Richtig! +${earned} Punkte. Klicke auf „Weiter zur nächsten Aufgabe“, wenn du bereit bist.`;
+        } else {
+          fb.textContent = `✓ Bewertung gespeichert. Klicke auf „Weiter zur nächsten Aufgabe“, wenn du bereit bist.`;
+        }
+        if (percent === 100 && !aiSolvedForCurrent) {
+          aiSolvedForCurrent = true;
+          solvedTotal++;
+        }
+        editor.classList.remove("state-err");
+        editor.classList.add("state-ok");
+        lockCurrentAnswer();
+        fb.className = "feedback-banner ok";
+        updateHUD();
+        sendProgressToOpponent();
+        showNextTaskButton();
+        document.getElementById("learningPausePanel").style.display = "none";
+      } else {
+        editor.classList.remove("state-ok");
+        editor.classList.add("state-err");
+        fb.className = "feedback-banner err";
+        fb.textContent = learningPauseEnabled
+          ? `✗ ${percent} % richtig. Im Lernpause-Modus brauchst du mindestens 50 %. ${errors.join(" ")}`
+          : "✗ Noch nicht ganz richtig: " + errors.join(" ");
+        if (learningPauseEnabled) renderLearningPauseAnalysis(task, userCode);
+        updateHUD();
+      }
+    }
+
+    // =========================================================================
+    // 4. EVENT-LISTENER & JSON-IMPORT/EXPORT
+    // =========================================================================
+    const assessmentModal = document.getElementById("assessmentModal");
+    document.getElementById("openAssessmentBtn").addEventListener("click", () => {
+      document.getElementById("gradingModeSelect").value = gradingMode;
+      document.getElementById("apiProviderSelect").value = apiProvider;
+      document.getElementById("studentApiKeyInput").value = studentApiKey;
+      document.getElementById("aiKeyFields").style.display = gradingMode === "ai" ? "block" : "none";
+      assessmentModal.classList.add("open");
+    });
+    document.getElementById("gradingModeSelect").addEventListener("change", event => {
+      document.getElementById("aiKeyFields").style.display = event.target.value === "ai" ? "block" : "none";
+    });
+    document.getElementById("saveAssessmentBtn").addEventListener("click", () => {
+      gradingMode = document.getElementById("gradingModeSelect").value;
+      apiProvider = document.getElementById("apiProviderSelect").value;
+      studentApiKey = document.getElementById("studentApiKeyInput").value.trim();
+      try {
+        sessionStorage.setItem("csharp_student_api_key", studentApiKey);
+        sessionStorage.setItem("csharp_api_provider", apiProvider);
+      } catch (error) {}
+      document.getElementById("submitAnswerBtn").textContent = gradingMode === "ai" ? "KI-Bewertung starten" : "Antwort prüfen ✓";
+      assessmentModal.classList.remove("open");
+    });
+    document.getElementById("closeAssessmentBtn").addEventListener("click", () => assessmentModal.classList.remove("open"));
+
+    document.getElementById("challengeModeSelect").addEventListener("change", event => {
+      document.getElementById("soloChallengeModeSelect").value = event.target.value;
+      activateChallengeMode(event.target.value);
+      renderStageSidebar();
+      updateHUD();
+    });
+    document.getElementById("soloChallengeModeSelect").addEventListener("change", event => {
+      document.getElementById("challengeModeSelect").value = event.target.value;
+      activateChallengeMode(event.target.value);
+      renderStageSidebar();
+      updateHUD();
+    });
+    document.getElementById("inputModeSelect").addEventListener("change", event => {
+      inputMode = event.target.value;
+      document.getElementById("soloInputModeSelect").value = event.target.value;
+      applyInputModeUI();
+    });
+    document.getElementById("soloInputModeSelect").addEventListener("change", event => {
+      inputMode = event.target.value;
+      document.getElementById("inputModeSelect").value = event.target.value;
+      applyInputModeUI();
+    });
+
+    document.querySelectorAll(".mode-card").forEach(card => {
+      card.addEventListener("click", () => {
+        document.querySelectorAll(".mode-card").forEach(c => c.classList.remove("selected"));
+        card.classList.add("selected");
+        selectedMinutes = Number(card.dataset.minutes);
+        document.getElementById("timerMinutesInput").value = selectedMinutes;
+        remainingSeconds = selectedMinutes * 60;
+        updateHUD();
+      });
+    });
+    document.getElementById("timerEnabledCheckbox").addEventListener("change", event => {
+      timerEnabled = event.target.checked;
+      document.getElementById("timerMinutesInput").disabled = !timerEnabled;
+      updateHUD();
+    });
+    document.getElementById("timerMinutesInput").addEventListener("input", event => {
+      const minutes = Number.parseInt(event.target.value, 10);
+      if (Number.isFinite(minutes)) {
+        selectedMinutes = Math.max(1, Math.min(60, minutes));
+        remainingSeconds = selectedMinutes * 60;
+        updateHUD();
+      }
+    });
+
+    document.getElementById("submitAnswerBtn").addEventListener("click", evaluateCurrentAnswer);
+    document.getElementById("resetTaskBtn").addEventListener("click", resetCurrentAttempt);
+    document.getElementById("nextTaskBtn").addEventListener("click", goToNextTask);
+    document.getElementById("toggleContextBtn").addEventListener("click", () => {
+      contextCollapsed = !contextCollapsed;
+      renderContextPanel();
+    });
+    document.getElementById("codeInput").addEventListener("input", focusCurrentContextFile);
+    document.getElementById("contextModeSelect").addEventListener("change", event => { contextMode = event.target.value; });
+    document.getElementById("learningPauseToggle").addEventListener("change", event => { learningPauseEnabled = event.target.checked; });
+    renderBlockInput();
+
+    document.getElementById("codeInput").addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const el = e.target;
+        const s = el.selectionStart;
+        const end = el.selectionEnd;
+        el.value = el.value.substring(0, s) + "    " + el.value.substring(end);
+        el.selectionStart = el.selectionEnd = s + 4;
+      } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        evaluateCurrentAnswer();
+      }
+    });
+
+    document.getElementById("blockPool").addEventListener("dragover", event => event.preventDefault());
+
+    document.getElementById("showHintBtn").addEventListener("click", () => {
+      const stage = quizData.stages[currentStageIdx];
+      const task = stage.tasks[currentTaskIdx];
+      const hintBox = document.getElementById("hintBox");
+      hintBox.style.display = "block";
+      hintBox.textContent = "Tipp: " + (task.hint || "Achte auf Datentyp, Semikolon und genaue Schreibweise.");
+      hintUsedForCurrent = true;
+      document.getElementById("showHintBtn").disabled = true;
+    });
+
+    document.getElementById("abortQuizBtn").addEventListener("click", () => {
+      if (confirm("Möchtest du das Quiz wirklich vorzeitig beenden?")) {
+        endQuiz(false, "normal");
+      }
+    });
+
+    document.getElementById("restartBtn").addEventListener("click", () => {
+      // Multiplayer-Verbindung zurücksetzen
+      if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+      if (peer && !peer.destroyed) { peer.destroy(); peer = null; }
+      isHost = false;
+      myRoomCode = null;
+      opponentConnected = false;
+      opponentSolved = 0;
+      opponentScore = 0;
+      gameStartTimestamp = null;
+
+      const mpBox = document.getElementById("multiplayerHudBox");
+      if (mpBox) mpBox.remove();
+
+      document.getElementById("createRoomSection").style.display = "block";
+      document.getElementById("joinRoomSection").style.display = "block";
+      document.getElementById("roomCodeDisplay").style.display = "none";
+      setLobbyStatus("");
+
+      gameState = "start";
+      currentStageIdx = 0;
+      currentTaskIdx = 0;
+      score = 0;
+      solvedTotal = 0;
+      attemptsTotal = 0;
+      remainingSeconds = selectedMinutes * 60;
+
+      document.getElementById("endScreen").style.display = "none";
+      document.getElementById("quizScreen").style.display = "none";
+      document.getElementById("startScreen").style.display = "block";
+      renderStageSidebar();
+      updateHUD();
+    });
+
+    document.getElementById("applyJsonBtn").addEventListener("click", () => {
+      const err = document.getElementById("jsonErrorMsg");
+      err.textContent = "";
+      try {
+        const parsed = JSON.parse(document.getElementById("jsonEditor").value);
+        if (!parsed || !Array.isArray(parsed.stages) || parsed.stages.length === 0) {
+          throw new Error("Das JSON benötigt ein 'stages'-Array mit mindestens einer Stufe.");
+        }
+        storeChallengeCatalog(challengeMode, parsed);
+        document.getElementById("jsonDrawer").style.display = "none";
+        document.getElementById("restartBtn").click();
+      } catch (e) {
+        err.textContent = "JSON-Fehler: " + e.message;
+      }
+    });
+
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(challengeMode === "total" ? totalChallengeData : singleChallengeData, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "csharp_quiz_challenge.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    async function loadChallengeJson(event, mode) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || !Array.isArray(parsed.stages) || parsed.stages.length === 0) {
+          throw new Error("Das JSON benötigt ein nicht-leeres 'stages'-Array.");
+        }
+        if (!parsed.title) parsed.title = file.name.replace(/\.json$/i, "") || "Eigene Quiz-Challenge";
+        storeChallengeCatalog(mode, parsed);
+        document.getElementById("challengeModeSelect").value = mode;
+        renderStageSidebar();
+        updateHUD();
+      } catch (err) {
+        alert("Fehler beim Laden der JSON-Datei: " + err.message);
+      }
+      event.target.value = "";
+    }
+
+    document.getElementById("singleQuizUploadInput").addEventListener("change", event => loadChallengeJson(event, "single"));
+    document.getElementById("totalQuizUploadInput").addEventListener("change", event => loadChallengeJson(event, "total"));
+
+    // Lehrkraft SHA-256 Modal
+    const tModal = document.getElementById("teacherModal");
+    let pendingProtectedAction = "verify";
+    function openPasswordGate(action, title, description) {
+      pendingProtectedAction = action;
+      document.getElementById("teacherModalTitle").textContent = title;
+      document.getElementById("teacherModalDesc").textContent = description;
+      document.getElementById("teacherPwdInput").value = "";
+      document.getElementById("teacherModalMsg").textContent = "";
+      tModal.classList.add("open");
+    }
+
+    document.getElementById("verifyTeacherBtn").addEventListener("click", () => openPasswordGate(
+      "verify", "Lehrkraft-Bestätigung (SHA-256)", "Passwort eingeben, um das Ergebnis offiziell zu verifizieren:"
+    ));
+
+    document.getElementById("toggleJsonBtn").addEventListener("click", () => {
+      const drawer = document.getElementById("jsonDrawer");
+      if (drawer.style.display !== "none") {
+        drawer.style.display = "none";
+        return;
+      }
+      openPasswordGate("json_template", "JSON-Vorlage entsperren", "Bitte Passwort eingeben, um die JSON-Vorlage zu bearbeiten:");
+    });
+
+    document.getElementById("closeTeacherBtn").addEventListener("click", () => {
+      tModal.classList.remove("open");
+    });
+
+    document.getElementById("confirmTeacherBtn").addEventListener("click", async () => {
+      const pwd = document.getElementById("teacherPwdInput").value;
+      const hash = await sha256Hex(pwd);
+      const msg = document.getElementById("teacherModalMsg");
+      if (hash === UNLOCK_CODE_SHA256) {
+        tModal.classList.remove("open");
+        if (pendingProtectedAction === "json_template") {
+          document.getElementById("jsonEditor").value = JSON.stringify(challengeMode === "total" ? totalChallengeData : singleChallengeData, null, 2);
+          document.getElementById("jsonDrawer").style.display = "block";
+        } else {
+          const details = document.getElementById("endDetailsBox");
+          details.innerHTML += `<div style="margin-top:8px;padding:8px 12px;background:#dcfce7;border:1px solid #16a34a;border-radius:7px;color:#166534;font-weight:700;">✓ Ergebnis offiziell durch Lehrkraft bestätigt (${score} Punkte · ${solvedTotal}/${getTotalTasksCount()} Aufgaben).</div>`;
+        }
+      } else {
+        msg.textContent = "Falsches Passwort.";
+      }
+    });
+
+    // =========================================================================
+    // 5. PEERJS MULTIPLAYER-ERWEITERUNG
+    // =========================================================================
+    let peer = null;
+    let conn = null;
+    let isHost = false;
+    let myRoomCode = null;
+    let opponentSolved = 0;
+    let opponentScore = 0;
+    let opponentConnected = false;
+    let gameStartTimestamp = null;
+
+    const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    function generateRoomCode() {
+      let code = "";
+      for (let i = 0; i < 4; i++) {
+        code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+      }
+      return code;
+    }
+
+    function setLobbyStatus(text, isError = false) {
+      const el = document.getElementById("lobbyStatus");
+      if (!el) return;
+      el.textContent = text;
+      el.style.color = isError ? "#dc2626" : "var(--muted)";
+    }
+
+    function initPeer(desiredId = null) {
+      if (peer && !peer.destroyed) {
+        peer.destroy();
+      }
+
+      peer = desiredId ? new Peer(desiredId) : new Peer();
+
+      peer.on("open", (id) => {
+        console.log("PeerJS verbunden. ID:", id);
+
+        if (desiredId) {
+          isHost = true;
+          myRoomCode = desiredId;
+          document.getElementById("createRoomSection").style.display = "none";
+          document.getElementById("joinRoomSection").style.display = "none";
+          document.getElementById("roomCodeDisplay").style.display = "block";
+          document.getElementById("roomCodeText").textContent = myRoomCode;
+          setLobbyStatus("Warte auf Gegner...");
+        } else {
+          const hostId = document.getElementById("roomCodeInput").value.trim().toUpperCase();
+          if (!hostId) {
+            setLobbyStatus("Bitte gib einen Raum-Code ein.", true);
+            return;
+          }
+
+          conn = peer.connect(hostId, { reliable: true });
+
+          conn.on("open", () => {
+            console.log("Verbindung zum Host hergestellt.");
+            setLobbyStatus("Verbunden! Warte auf Spielstart...");
+            conn.send({ type: "guest-ready" });
+          });
+
+          conn.on("data", handleIncomingData);
+
+          conn.on("error", (err) => {
+            console.error("Verbindungsfehler:", err);
+            setLobbyStatus("Verbindungsfehler. Prüfe den Code und versuche es erneut.", true);
+          });
+
+          conn.on("close", () => {
+            setLobbyStatus("Verbindung zum Host getrennt.", true);
+            opponentConnected = false;
+            if (gameState === "playing") {
+              endQuiz(false, "host-disconnect");
+            }
+          });
+        }
+      });
+
+      peer.on("connection", (incomingConn) => {
+        if (conn) {
+          incomingConn.close();
+          return;
+        }
+
+        conn = incomingConn;
+        opponentConnected = true;
+
+        conn.on("open", () => {
+          console.log("Gast verbunden.");
+          setLobbyStatus("Gegner verbunden! Starte das Spiel...");
+          startMultiplayerGameAsHost();
+        });
+
+        conn.on("data", handleIncomingData);
+
+        conn.on("close", () => {
+          console.log("Gast hat die Verbindung getrennt.");
+          opponentConnected = false;
+          if (gameState === "playing") {
+            endQuiz(false, "host-disconnect");
+          } else {
+            setLobbyStatus("Gegner hat den Raum verlassen.", true);
+          }
+        });
+
+        conn.on("error", (err) => {
+          console.error("Datenverbindungsfehler (Host):", err);
+        });
+      });
+
+      peer.on("error", (err) => {
+        console.error("PeerJS-Fehler:", err);
+        if (err.type === "peer-unavailable") {
+          setLobbyStatus("Dieser Raum existiert nicht (oder ist bereits voll).", true);
+        } else if (err.type === "unavailable-id") {
+          setLobbyStatus("Dieser Raum-Code ist bereits vergeben. Versuche es erneut.", true);
+          if (isHost) {
+            peer.destroy();
+            createHostRoom();
+          }
+        } else {
+          setLobbyStatus("Verbindungsfehler: " + err.type, true);
+        }
+      });
+    }
+
+    function handleIncomingData(data) {
+      console.log("Nachricht empfangen:", data);
+
+      switch (data.type) {
+        case "guest-ready":
+          break;
+
+        case "start":
+          gameStartTimestamp = data.startedAt;
+          selectedMinutes = data.duration / 60000;
+          startMultiplayerGameAsGuest(data.startedAt, data.duration, data.settings || {});
+          break;
+
+        case "progress":
+          opponentSolved = data.solved;
+          opponentScore = data.score;
+          updateMultiplayerHUD();
+          break;
+
+        case "finished":
+          opponentSolved = data.solved;
+          opponentScore = data.score;
+          updateMultiplayerHUD();
+          if (gameState === "playing") {
+            endQuiz(false, "opponent-finished");
+          }
+          break;
+
+        case "forfeit":
+          if (gameState === "playing") {
+            endQuiz(false, "opponent-forfeit");
+          }
+          break;
+      }
+    }
+
+    function startMultiplayerGameAsHost() {
+      const now = Date.now();
+      gameStartTimestamp = now;
+      const settings = readPracticeSettings();
+      const durationMs = timerEnabled ? selectedMinutes * 60 * 1000 : 0;
+
+      if (conn && conn.open) {
+        conn.send({
+          type: "start",
+          startedAt: now,
+          duration: durationMs,
+          settings
+        });
+      }
+
+      startMultiplayerGameAsGuest(now, durationMs, settings);
+    }
+
+    function startMultiplayerGameAsGuest(startedAt, durationMs, settings = {}) {
+      applyPracticeSettings(settings);
+      gameState = "playing";
+      currentStageIdx = 0;
+      currentTaskIdx = 0;
+      score = 0;
+      solvedTotal = 0;
+      attemptsTotal = 0;
+      ownCodeHistory = {};
+      opponentSolved = 0;
+      opponentScore = 0;
+
+      totalSeconds = timerEnabled ? Math.floor(durationMs / 1000) : 0;
+      remainingSeconds = timerEnabled ? Math.max(0, Math.floor((startedAt + durationMs - Date.now()) / 1000)) : 0;
+
+      document.getElementById("startScreen").style.display = "none";
+      document.getElementById("endScreen").style.display = "none";
+      document.getElementById("quizScreen").style.display = "block";
+
+      updateMultiplayerHUD();
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = timerEnabled ? setInterval(() => {
+        remainingSeconds = Math.max(0, Math.floor((gameStartTimestamp + durationMs - Date.now()) / 1000));
+        updateHUD();
+        if (remainingSeconds <= 0) {
+          endQuiz(true, "timeout");
+        }
+      }, 500) : null;
+
+      renderCurrentQuestion();
+    }
+
+    function updateMultiplayerHUD() {
+      let mpBox = document.getElementById("multiplayerHudBox");
+      if (!mpBox) {
+        const hudBar = document.querySelector(".hud-bar");
+        mpBox = document.createElement("div");
+        mpBox.id = "multiplayerHudBox";
+        mpBox.className = "hud-box mp-hud-box";
+        mpBox.innerHTML = `
+          <span class="hud-label">Gegner</span>
+          <span id="opponentDisplay" class="hud-value">0 Pkt. · 0/30</span>
+        `;
+        hudBar.appendChild(mpBox);
+      }
+      document.getElementById("opponentDisplay").textContent =
+        `${opponentScore} Pkt. · ${opponentSolved}/${getTotalTasksCount()}`;
+    }
+
+    function sendProgressToOpponent() {
+      if (conn && conn.open) {
+        conn.send({
+          type: "progress",
+          solved: solvedTotal,
+          score: score
+        });
+      }
+    }
+
+    function createHostRoom() {
+      isHost = true;
+      const code = generateRoomCode();
+      myRoomCode = code;
+      setLobbyStatus("Erstelle Raum...");
+      initPeer(code);
+    }
+
+    function joinRoom() {
+      isHost = false;
+      const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
+      if (!code || code.length !== 4) {
+        setLobbyStatus("Bitte gib einen gültigen 4-stelligen Raum-Code ein.", true);
+        return;
+      }
+      setLobbyStatus("Verbinde...");
+      initPeer();
+    }
+
+    document.getElementById("createRoomBtn")?.addEventListener("click", createHostRoom);
+    document.getElementById("joinRoomBtn")?.addEventListener("click", joinRoom);
+
+    document.getElementById("soloModeBtn")?.addEventListener("click", () => {
+      isHost = false;
+      opponentConnected = false;
+      if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+      if (peer && !peer.destroyed) { peer.destroy(); peer = null; }
+      startQuiz();
+    });
+
+    document.getElementById("roomCodeInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") joinRoom();
+    });
+
+    // =========================================================================
+    // INITIALISIERUNG
+    // =========================================================================
+    renderStageSidebar();
+    updateHUD();
+  </script>
+</body>
+</html>
